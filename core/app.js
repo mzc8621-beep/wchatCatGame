@@ -22,6 +22,7 @@ const {
 } = require('./audio');
 
 const routes = {
+  season:require('../pages/season'),
   studio:require('../pages/studio'),
   arcade:require('../pages/arcade'),
   escape:require('../pages/escape'),
@@ -102,6 +103,7 @@ class App {
 
   openLaunchOrHome() {
     const launch = this.readLaunchQuery();
+    if (launch.season === 'move') return this.navigateTo('season',{replace:true});
     if (launch.endless === '1') return this.navigateTo('endless', { replace:true });
     const route = this.resolveChallenge(launch);
     if (route) {
@@ -119,11 +121,11 @@ class App {
   }
 
   handleShowQuery(query) {
-    if (!query || (!query.seed && !query.levelId && query.endless !== '1')) return;
+    if (!query || (!query.seed && !query.levelId && query.endless !== '1' && query.season !== 'move')) return;
     if (!this.currentPage || this.pageStack[0] && this.pageStack[0].routeName === 'loading') return;
-    if (query.endless === '1') {
+    if (query.endless === '1' || query.season === 'move') {
       if (this.currentPage.persistMatch) this.currentPage.persistMatch();
-      return this.navigateTo('endless', { replace:true });
+      return this.navigateTo(query.season==='move'?'season':'endless', { replace:true });
     }
     const route = this.resolveChallenge(query);
     if (!route) {

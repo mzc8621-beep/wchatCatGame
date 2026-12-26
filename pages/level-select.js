@@ -260,7 +260,7 @@ class LevelSelectPage extends BasePage {
   }
 
   hitTest(x, y) {
-    if (this.chapter !== 3 && this.inRect(x,y,this.endlessRect)) {
+    if (this.inRect(x,y,this.endlessRect)) {
       return { name:'endless', ...this.endlessRect, onTap: () => this.app.navigateTo('arcade',{ replace:true }) };
     }
     for (const btn of this.pageButtons) {
@@ -423,17 +423,9 @@ class LevelSelectPage extends BasePage {
   drawHud(ctx) {
     const { w } = this.layout;
     this.drawSprite(ctx, this.images.back, this.backRect, this.pressScale.back);
-    if (this.chapter !== 3) {
-      const b = this.endlessRect;
-      this.drawPanel(ctx, { ...b, y:b.y+4, h:36, radius:18, fill:'#382663', border:'#FFD776' });
-      this.drawText(ctx,'特别玩法 ›',b.x+b.w/2,b.y+21,{ size:16,bold:true,color:'#FFE190' });
-    }
-    if (this.chapter === 3) {
-      const medals = Object.keys(this.progress.medals || {}).filter(id => this.progress.medals[id]).length;
-      const title = this.chapterUnlocked(3) ? `夜班金章  ${medals} / 20` : '第三章 · 夜班';
-      this.drawText(ctx, title, (w - 28) / 2, this.backRect.y + 22,
-        { size: 16, bold: true, color: '#FFF0BB' });
-    }
+    const b = this.endlessRect;
+    this.drawPanel(ctx, { ...b, y:b.y+4, h:36, radius:18, fill:'#382663', border:'#FFD776' });
+    this.drawText(ctx,'特别玩法 ›',b.x+b.w/2,b.y+21,{ size:16,bold:true,color:'#FFE190' });
     if (this.chapter === 3 && !this.chapterUnlocked(3)) {
       this.drawText(ctx, '试玩不计成绩 · 通过第 70 关解锁', w / 2, this.statsY, { size: 13, bold: true });
       return;
@@ -442,7 +434,9 @@ class LevelSelectPage extends BasePage {
     const cleared = levels.filter(level => isCleared(this.progress, level.id)).length;
     const stars = levels.reduce((n, level) => n + starCount(this.progress, level.id), 0);
     const opts = { size: w < 360 ? 13 : 15, bold: true };
-    this.drawText(ctx, `已通关  ${cleared} / ${levels.length}`, w * 0.29, this.statsY, opts);
+    const medals=levels.filter(level=>this.progress.medals[level.id]).length;
+    const label=this.chapter===3?`通关 ${cleared} · 金章 ${medals}/20`:`已通关  ${cleared} / ${levels.length}`;
+    this.drawText(ctx,label,w*.29,this.statsY,opts);
     ctx.drawImage(this.images.star, w * 0.59, this.statsY - 11, 22, 22);
     this.drawText(ctx, `${stars} / ${levels.length * MAX_STARS}`, w * 0.75, this.statsY, opts);
   }

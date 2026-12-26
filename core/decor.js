@@ -81,21 +81,18 @@ function buy(id,slot) {
   return Storage.set('wallet',{...wallet,coins:wallet.coins-price,decor});
 }
 
-// Commit ownership, equipment and payment together, including single-piece previews.
-function purchaseTheme(id, slot) {
-  const theme = THEMES.find(item => item.id === id);
-  if (!theme || (slot && !SLOTS.includes(slot))) return false;
-  const wallet = readWallet();
-  if (!wallet || wallet.coins < theme.price) return false;
-  const decor = fromWallet(wallet);
-  if (!decor || decor.owned.includes(id)) return false;
+// Older callers buy a complete set and can choose a single equipped slot.
+function purchaseTheme(id,slot) {
+  if(!slot)return buy(id);
+  const wallet=readWallet(),decor=fromWallet(wallet);
+  const theme=THEMES.find(t=>t.id===id);
+  if(!theme||!decor||!SLOTS.includes(slot))return false;
+  const cost=priceFor(decor,theme);
+  if(!cost||wallet.coins<cost)return false;
   decor.owned.push(id);
-  if (slot) decor.slots[slot] = id;
-  else {
-    decor.current = id;
-    decor.slots = defaultSlots(id);
-  }
-  return Storage.set('wallet', { ...wallet, coins: wallet.coins - theme.price, decor });
+  decor.pieces=decor.pieces.filter(k=>!k.startsWith(id+'/'));
+  decor.slots[slot]=id;
+  return Storage.set('wallet',{...wallet,coins:wallet.coins-cost,decor});
 }
 
 function currentTheme() {

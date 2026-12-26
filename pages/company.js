@@ -7,6 +7,7 @@ const {readSettings}=require('../core/settings');
 
 class Company extends CollectionPage {
   onLoad(){
+    this.moved=require('../core/season').progress().count;
     this.stats=company.growth();
     this.badge=require("../core/weekly").read().wear;
     this.slots=readDecor().slots;
@@ -18,6 +19,7 @@ class Company extends CollectionPage {
         if(this.alive&&!this.down&&!this.app.hidden&&this.app.currentPage===this)this.app.render();
       },150);
     }
+    if(this.moved>=5) this.loadArt('kit',require('../data/kit-assets').KIT_ASSET_PATHS,['moving']);
     return this.loadArt('match',MATCH_ASSET_PATHS,['flash_dash']);
   }
   onUnload(){clearInterval(this.timer);super.onUnload();}
@@ -85,6 +87,20 @@ class Company extends CollectionPage {
     }
     const frame={x:left,y:nav+48,w:width,h:y-224-nav};
     const points=drawOffice(ctx,frame,{...this.slots,wall:dark?'night':this.slots.wall},.59,room,this.guests);
+    if(this.images.moving){
+      const [dx,dy]=points.desk;
+      const size=Math.min(frame.h*.25,70);
+      box(ctx,dx-size/2-2,dy-size/2-2,size+4,size/2+4,4,'white');
+      ctx.drawImage(this.images.moving,dx-size/2,dy-size/2,size,size/2);
+    }
+    if(this.moved>=3){
+      const [cx,cy]=points.wall;
+      for(let i=-3;i<=3;i++){
+        const x=cx+i*10,z=cy-24-Math.abs(i)*2;
+        ctx.fillStyle=['#FF7868','#FFDA68','#58D1B4'][Math.abs(i)%3];
+        ctx.beginPath();ctx.moveTo(x-5,z);ctx.lineTo(x+5,z);ctx.lineTo(x,z+11);ctx.fill();
+      }
+    }
     if(Number.isInteger(this.badge)){
       const [bx,by]=points.wall;
       box(ctx,bx-19,by-11,38,22,9,"#FFE08B");

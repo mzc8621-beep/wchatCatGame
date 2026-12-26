@@ -86,7 +86,9 @@ class CafePage extends BasePage {
     const w = info.windowWidth;
     const h = info.windowHeight;
     const safe = info.safeArea || {};
-    const top = Math.max((safe.top || 0) + 4, wx.getMenuButtonBoundingClientRect ? wx.getMenuButtonBoundingClientRect().bottom + 2 : 0);
+    let menu;
+    try { menu=wx.getMenuButtonBoundingClientRect(); } catch (_) {}
+    const top = Math.max((safe.top || 0) + 4, menu ? menu.bottom + 2 : 0);
     const cw = Math.min(424, w - 28);
     const left = (w - cw) / 2;
     const mid = w / 2;

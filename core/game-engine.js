@@ -56,6 +56,7 @@ class GameEngine {
     this.playerBlocks = new Set();
     this.steelBlocks = new Set();
     this.obstaclesLeft = level.obstacles;
+    this.belts = new Map((level.belts||[]).map(([r,c,dr,dc])=>[key(r,c),[dr,dc]]));
     this.boosts = new Set((level.boosts || []).map(([r, c]) => key(r, c)));
     this.narrow = new Set((level.narrow || []).map(p=>key(...p)));
     this.glass = new Set((level.glass || []).map(p => key(...p)));
@@ -557,6 +558,13 @@ class GameEngine {
       if (!cat.escaped) cat.lastPath = this.findExitPath(cat) || [];
     });
 
+    // Conveyors resolve once, even when two belts meet.
+    if(this.belts.size)for(const cat of this.cats){
+      const delta=this.belts.get(key(cat.row,cat.col));
+      if(!delta||cat.escaped||!this.movedThisTurn[cat.id])continue;
+      const r=cat.row+delta[0],c=cat.col+delta[1];
+      if(this.canEnter(cat,r,c))this.stepTo(cat,r,c,false,0,'belt');
+    }
     this.applySynergy();
     this.applyElevators();
     this.shiftMovers();

@@ -5,6 +5,7 @@ const modes=[
   ['escape','反向逃脱','控制黑闪，躲过主管的巡逻','portrait_flash'],
   ['weekly','本周活动','集印章，寻找办公室的秘密','portrait_sesame'],
   ['studio','创作工坊','自制地图，挑战好友','portrait_coal'],
+  ['season','办公室搬家','挑战传送带，收集乔迁合影','portrait_tiger'],
 ];
 class Arcade extends CollectionPage{
   onLoad(){return this.loadArt('kit',KIT_ASSET_PATHS,modes.map(m=>m[3]));}
@@ -20,7 +21,10 @@ class Arcade extends CollectionPage{
       ctx.clip();
       if(img){
         const size=Math.min(h-4,width*.32);
-        if(!i)ctx.drawImage(img,left,y,width,h);
+        if(!i){
+          const scale=Math.max(width/img.width,h/img.height);
+          ctx.drawImage(img,left+width-img.width*scale,y+(h-img.height*scale)/2,img.width*scale,img.height*scale);
+        }
         else ctx.drawImage(img,left+width-size-4,y+(h-size)/2,size,size);
       }
       ctx.restore();

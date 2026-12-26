@@ -48,9 +48,11 @@ class Story extends CollectionPage {
       const px=x+c*step,py=y+r*step;
       const cat=e.cats.find(a=>a.row===r && a.col===c);
       const sprite=cat && this.images[staff.find(p=>p.id===cat.type).image];
+      const belt=e.belts.get(k);
+      const arrow=belt&&(belt[0]?belt[0]<0?'↑':'↓':belt[1]<0?'←':'→');
       const [label,fill]=e.exitSet.has(k)?['出口','#78DEB6']:
         e.playerBlocks.has(k)?['箱','#E6A05A']:e.narrow.has(k)?['缝','#D4C4EB']:
-        e.walls.has(k)?['','#936044']:e.gates.has(k)?['闸','#FEB28B']:
+        belt?[arrow,'#70D3E4']:e.walls.has(k)?['','#936044']:e.gates.has(k)?['闸','#FEB28B']:
         e.plate===k?['开关','#FFDB55']:e.portals[k]?['电梯','#9ECFFF']:['','#FFE4B9'];
       box(ctx,px+1,py+1,step-2,step-2,8,fill);
       if(sprite)ctx.drawImage(sprite,px+1,py+1,step-2,step-2);

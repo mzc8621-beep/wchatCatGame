@@ -25,6 +25,7 @@ class EndlessPage extends CollectionPage {
   }
 
   enter() {
+    if (this.state.failed) return this.go('endless');
     let state = this.state;
     if (!this.run || this.run.phase === 'over') state = tower.start();
     else if (this.run.phase === 'pick') {

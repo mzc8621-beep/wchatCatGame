@@ -77,10 +77,8 @@ function choices(run) {
 
 function read() {
   const empty = { version: VERSION, best: 0, runs: 0, records: [], active: null };
-  const state = Storage.get(KEY,null);
-  if (!state) {
-    try { return Storage.read(KEY,empty); } catch (error) { return { ...empty, failed:true }; }
-  }
+  let state;
+  try { state=Storage.read(KEY,empty); } catch (_) { return {...empty,failed:true}; }
   return state.version===VERSION && Array.isArray(state.records) ? state : { ...empty, failed:true };
 }
 

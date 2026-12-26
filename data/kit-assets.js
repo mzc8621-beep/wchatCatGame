@@ -3,6 +3,7 @@ const KIT_ASSET_PATHS = {
     all[p.image]='assets/kit/'+p.image+'.png';
     return all;
   },{}),
+  moving:'assets/kit/moving.jpg',
   tower: 'assets/kit/tower.jpg',
   checkin: 'assets/kit/checkin.jpg',
   studio: 'assets/kit/studio.jpg',
