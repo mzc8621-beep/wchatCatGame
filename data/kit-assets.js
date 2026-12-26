@@ -1,4 +1,5 @@
 const KIT_ASSET_PATHS = {
+  champion: 'assets/kit/champion.png',
   mint: 'assets/kit/mint.png',
   coffee_board: 'assets/kit/coffee_board.png',
   coffee_tool: 'assets/kit/coffee_tool.png',
