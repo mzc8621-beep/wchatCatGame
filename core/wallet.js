@@ -2,41 +2,52 @@ const Storage = require('./storage');
 
 const START_COINS = 0;
 
-function migratePlaceholder() {
-  if (Storage.get('coinsReady', false)) return;
-  const raw = Storage.get('coins', null);
-  const progress = Storage.get('progress', null);
-  const played = !!(progress && progress.cleared && Object.keys(progress.cleared).length);
-  if (raw == null || (raw === 1280 && !played)) {
-    Storage.set('coins', START_COINS);
+// Keep the claim date, items and balance in one synchronous storage write.
+// Older saves are read until the first successful update. Never migrate a failed read.
+function readWallet() {
+  try {
+    const wallet = Storage.read('wallet');
+    if (wallet) return wallet;
+    let coins = Math.max(0, parseInt(Storage.read('coins', START_COINS), 10) || 0);
+    if (coins === 1280 && !Storage.read('coinsReady')) {
+      const progress = Storage.read('progress');
+      if (!progress || !Object.keys(progress.cleared || {}).length) coins = START_COINS;
+    }
+    return { coins, checkin: Storage.read('checkin', {}) };
+  } catch (_) {
+    return null;
   }
-  Storage.set('coinsReady', true);
 }
 
 function readCoins() {
-  migratePlaceholder();
-  return Math.max(0, parseInt(Storage.get('coins', START_COINS), 10) || 0);
+  const wallet = readWallet();
+  return wallet ? wallet.coins : 0;
 }
 
-function writeCoins(value) {
-  migratePlaceholder();
-  const next = Math.max(0, parseInt(value, 10) || 0);
-  Storage.set('coins', next);
-  Storage.set('coinsReady', true);
-  return next;
+function saveCheckinReward(checkin, coins = 0) {
+  const wallet = readWallet();
+  return !!wallet && Storage.set('wallet', { ...wallet, coins: wallet.coins + coins, checkin });
 }
 
 function addCoins(amount) {
-  const gain = Math.max(0, parseInt(amount, 10) || 0);
-  return writeCoins(readCoins() + gain);
+  const wallet = readWallet();
+  if (!wallet) return 0;
+  const coins = wallet.coins + Math.max(0, parseInt(amount, 10) || 0);
+  return Storage.set('wallet', { ...wallet, coins }) ? coins : wallet.coins;
 }
 
 function spendCoins(amount) {
+  const wallet = readWallet();
   const cost = Math.max(0, parseInt(amount, 10) || 0);
-  const coins = readCoins();
-  if (coins < cost) return false;
-  writeCoins(coins - cost);
-  return true;
+  if (!wallet || wallet.coins < cost) return false;
+  return Storage.set('wallet', { ...wallet, coins: wallet.coins - cost });
+}
+
+function writeCoins(value) {
+  const wallet = readWallet();
+  if (!wallet) return 0;
+  const coins = Math.max(0, parseInt(value, 10) || 0);
+  return Storage.set('wallet', { ...wallet, coins }) ? coins : wallet.coins;
 }
 
 function starCoins(stars) {
@@ -52,6 +63,8 @@ function winReward({ stars = 1, firstClear = false, daily = false, dailyFirst = 
 
 module.exports = {
   START_COINS,
+  readWallet,
+  saveCheckinReward,
   readCoins,
   writeCoins,
   addCoins,

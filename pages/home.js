@@ -3,7 +3,7 @@ const { chapterOf } = require('../data/chapters');
 const MatchSave = require('../core/match-save');
 const LEVELS = require('../data/levels');
 const { readProgress, currentLevelId, bestStarSum } = require('../core/progress');
-const { loadImages, getVisibleBounds } = require('../core/assets');
+const { loadImage, loadImages, getVisibleBounds } = require('../core/assets');
 const { HOME_DESIGN, HOME_SPRITES, HOME_ASSET_PATHS, HOME_FURNITURE_PATHS, HOME_FURNITURE_ACTION_PATHS, furnitureActionOf } = require('../data/home-layout');
 const { HOME_MOTION_PATHS } = require('../data/cat-assets');
 const { readSettings, toggleSetting } = require('../core/settings');
@@ -13,7 +13,8 @@ const { readDaily } = require('../core/progress');
 const { todayKey, shiftFor } = require('../data/daily');
 const { ensurePacks } = require('../core/packs');
 const { readCoins } = require('../core/wallet');
-const { previewToday, claimToday, canCheckinToday, REWARDS } = require('../core/checkin');
+const { previewToday, claimToday } = require('../core/checkin');
+const Checkin = require('./checkin');
 const { readStats } = require('../core/achievements');
 const { EXTRA_ASSET_PATHS, formatClock } = require('../data/extra-assets');
 const { readDecor, drawFurniture, drawFurnitureSlot, furnitureDrawRect } = require('../core/decor');
@@ -33,6 +34,7 @@ class HomePage extends BasePage {
     this.pressScale = {};
     this.noteUntil = 0;
     this.noteText = '我去接水，真的。';
+    this.refreshCheckin();
     this.coins = readCoins();
     const progress = readProgress();
     const saved = MatchSave.read('campaign');
@@ -52,7 +54,6 @@ class HomePage extends BasePage {
     this.idleAt = Date.now() + 8000;
     this.reducedMotion = !!readSettings().reducedMotion;
     this.settingsOpen = false;
-    this.checkinFx = null;
     this.orangeTaps = [];
     this.belly = null;
     this.actingNodes = {};
@@ -81,11 +82,9 @@ class HomePage extends BasePage {
       ...HOME_FURNITURE_ACTION_PATHS,
       ...HOME_MOTION_PATHS,
       settings_panel: KIT_ASSET_PATHS.settings_panel,
-      signin_panel: EXTRA_ASSET_PATHS.signin_panel,
       daily_panel: EXTRA_ASSET_PATHS.daily_panel,
       star: KIT_ASSET_PATHS.star,
       empty: KIT_ASSET_PATHS.empty,
-      gold: EXTRA_ASSET_PATHS.gold,
     }))
       .then((images) => {
         if (!this.alive) return;
@@ -115,7 +114,14 @@ class HomePage extends BasePage {
     stopOffice();
   }
 
+  refreshCheckin() {
+    this.checkinInfo = previewToday();
+    this.checkinDown = null;
+    this.checkinError = '';
+  }
+
   syncClock() {
+    this.refreshCheckin();
     this.cancelFurniture();
   }
 
@@ -131,7 +137,7 @@ class HomePage extends BasePage {
     this.updateBelly(clock);
     this.updateFurniture(clock);
     playOffice();
-    if (this.checkinFx && Date.now() >= this.checkinFx.until) this.checkinFx = null;
+    if (this.checkinInfo.key !== todayKey()) this.refreshCheckin();
     const keys = Object.keys(this.pressScale);
     for (const key of keys) {
       const state = this.pressScale[key];
@@ -156,6 +162,8 @@ class HomePage extends BasePage {
     const w = info.windowWidth;
     const h = info.windowHeight;
     this.layout = { w, h };
+    this.checkinPanel = Checkin.layout(this);
+    this.checkinDown = null;
     this.clearTouchables();
 
     const sceneScale = Math.max(w / HOME_DESIGN.width, h / HOME_DESIGN.height);
@@ -454,7 +462,14 @@ class HomePage extends BasePage {
 
     if (action === 'checkIn') {
       playSfx('click');
+      this.refreshCheckin();
       this.checkinOpen = true;
+      // Additional artwork must not delay or block home screen startup.
+      for (const key of ['checkin', 'goods']) {
+        if (!this.images[key]) loadImage(KIT_ASSET_PATHS[key]).then(image => {
+          if (this.alive) this.images[key] = image;
+        }).catch(() => {});
+      }
       this.busy = false;
       this.app.render();
       return;
@@ -485,13 +500,27 @@ class HomePage extends BasePage {
     const touch = event.changedTouches && event.changedTouches[0];
     if (!touch || this.busy) return;
     if (this.settingsOpen) return;
+    if (this.checkinOpen) {
+      this.checkinDown = Checkin.hit(this, touch);
+      return;
+    }
     const target = this.findTouchTarget(touch.clientX, touch.clientY);
     if (!target) return;
     this.pressed = target;
     this.pressScale[target.name] = { mode: 'down', start: Date.now(), value: 1 };
   }
 
+  onTouchCancel() {
+    this.checkinDown = null;
+    if (this.pressed) delete this.pressScale[this.pressed.name];
+    this.pressed = null;
+  }
+
   onTouchMove(event) {
+    if (this.checkinOpen) {
+      if (this.checkinDown !== Checkin.hit(this, (event.changedTouches || [])[0])) this.checkinDown = null;
+      return;
+    }
     if (!this.pressed) return;
     const touch = event.changedTouches && event.changedTouches[0];
     if (!touch) return;
@@ -509,7 +538,7 @@ class HomePage extends BasePage {
       return;
     }
     if (this.checkinOpen) {
-      this.handleCheckinTap(touch.clientX, touch.clientY);
+      this.handleCheckinTap(touch);
       return;
     }
     if (this.dailyOpen) {
@@ -548,7 +577,7 @@ class HomePage extends BasePage {
     this.drawUi(ctx);
     this.drawNote(ctx);
     if (this.settingsOpen) this.drawSettings(ctx);
-    if (this.checkinOpen) this.drawCheckin(ctx);
+    if (this.checkinOpen) Checkin.draw(this, ctx, this.checkinInfo);
     if (this.dailyOpen) this.drawDailyCard(ctx);
   }
 
@@ -603,7 +632,7 @@ class HomePage extends BasePage {
     this.drawText(ctx, '茶水间', b.x + (b.w + (withIcon ? 28 : 0)) / 2, b.y + 17, { size: 13, bold: true, color: '#175B48' });
     ctx.restore();
     this.drawSprite(ctx, 'signin', true);
-    if (canCheckinToday()) {
+    if (this.checkinInfo && !this.checkinInfo.claimed && !this.checkinInfo.error) {
       const signin = this.nodes.signin;
       const pulse = this.reducedMotion ? 1 : 1 + 0.06 * Math.sin(Date.now() / 220);
       ctx.save();
@@ -1235,49 +1264,28 @@ class HomePage extends BasePage {
     };
   }
 
-  signinCells(panel) {
-    const left = panel.x + panel.w * 0.12;
-    const top = panel.y + panel.h * 0.48;
-    const cellW = panel.w * 0.18;
-    const cellH = panel.h * 0.16;
-    const gapX = panel.w * 0.02;
-    const gapY = panel.h * 0.03;
-    return Array.from({ length: 8 }, (_, index) => ({
-      index,
-      x: left + (index % 4) * (cellW + gapX),
-      y: top + Math.floor(index / 4) * (cellH + gapY),
-      w: cellW,
-      h: cellH,
-    }));
-  }
-
-  handleCheckinTap(x, y) {
-    const panel = this.overlayPanel(this.images.signin_panel);
-    const cells = this.signinCells(panel);
-    const claim = cells[7];
-    if (this.inRect(x, y, claim) && canCheckinToday()) {
-      const result = claimToday();
-      this.coins = readCoins();
-      playSfx(result.ok ? 'task_reward' : 'click');
-      if (result.ok) {
-        this.checkinFx = {
-          start: Date.now(),
-          until: Date.now() + (this.reducedMotion ? 240 : 900),
-          coins: result.reward.coins || 0,
-          label: result.reward.label,
-        };
-      }
-      if (result.ok && typeof wx !== 'undefined' && wx.showToast) {
-        wx.showToast({ title: result.reward.label, icon: 'none' });
-      }
-      this.app.render();
-      return;
-    }
-    if (!this.inRect(x, y, panel)) {
+  handleCheckinTap(touch) {
+    const action = this.checkinDown;
+    this.checkinDown = null;
+    if (!action || action !== Checkin.hit(this, touch)) return;
+    const now = new Date();
+    if (action !== 'action') {
       this.checkinOpen = false;
       playSfx('click');
-      this.app.render();
+    } else if (this.checkinInfo.key !== todayKey(now) || this.checkinInfo.error) {
+      this.refreshCheckin();
+    } else if (this.checkinInfo.claimed) {
+      this.checkinOpen = false;
+    } else {
+      const result = claimToday(now);
+      this.checkinInfo = result.data;
+      this.checkinError = result.ok ? '' : result.reason;
+      if (result.ok) {
+        this.coins = readCoins();
+        playSfx('task_reward');
+      }
     }
+    this.app.render();
   }
 
   handleDailyTap(x, y) {
@@ -1294,88 +1302,6 @@ class HomePage extends BasePage {
       this.dailyOpen = false;
       playSfx('click');
       this.app.render();
-    }
-  }
-
-  drawCheckin(ctx) {
-    const { w, h } = this.layout;
-    const panel = this.overlayPanel(this.images.signin_panel);
-    const info = previewToday();
-    const todayDay = info.day;
-    ctx.save();
-    ctx.fillStyle = 'rgba(96, 61, 50, 0.45)';
-    ctx.fillRect(0, 0, w, h);
-    if (this.images.signin_panel) {
-      ctx.drawImage(this.images.signin_panel, panel.x, panel.y, panel.w, panel.h);
-    } else {
-      this.drawPanel(ctx, { ...panel, radius: 24 });
-    }
-    this.drawText(ctx, `连续 ${info.claimed ? info.streak : (info.nextStreak || 1)} 天`, panel.x + panel.w / 2, panel.y + panel.h * 0.40, {
-      size: 14,
-      bold: true,
-    });
-    this.signinCells(panel).forEach((cell) => {
-      const day = cell.index + 1;
-      ctx.save();
-      ctx.fillStyle = 'rgba(255, 246, 232, 0.72)';
-      ctx.beginPath();
-      ctx.roundRect(cell.x, cell.y, cell.w, cell.h, 10);
-      ctx.fill();
-      ctx.restore();
-      if (cell.index < 7) {
-        const claimed = info.claimed ? day <= todayDay : day < todayDay;
-        const current = day === todayDay;
-        this.drawText(ctx, `第${day}天`, cell.x + cell.w / 2, cell.y + cell.h * 0.32, { size: 11, bold: true });
-        this.drawText(ctx, claimed ? '已领' : (current ? '今日' : '未到'), cell.x + cell.w / 2, cell.y + cell.h * 0.58, {
-          size: 11,
-          color: claimed ? '#8B6A5E' : (current ? '#D85B25' : '#B7A79F'),
-        });
-        this.drawText(ctx, REWARDS[cell.index].coins ? `${REWARDS[cell.index].coins}金` : '道具', cell.x + cell.w / 2, cell.y + cell.h * 0.80, {
-          size: 10,
-          color: '#8B6A5E',
-        });
-      } else {
-        const shake = this.checkinShake(cell);
-        this.drawButton(ctx, {
-          x: cell.x + shake,
-          y: cell.y + 4,
-          w: cell.w,
-          h: cell.h - 8,
-          text: info.claimed ? '已签' : '领取',
-          disabled: info.claimed,
-          fontSize: 12,
-        });
-      }
-    });
-    this.drawCheckinFx(ctx, panel);
-    ctx.restore();
-  }
-
-  checkinShake(cell) {
-    if (!this.checkinFx || this.reducedMotion) return 0;
-    const t = Date.now() - this.checkinFx.start;
-    if (t < 0 || t > 420) return 0;
-    return Math.sin(t / 30) * 4;
-  }
-
-  drawCheckinFx(ctx, panel) {
-    if (!this.checkinFx) return;
-    const t = Math.min(1, (Date.now() - this.checkinFx.start) / 900);
-    const label = this.checkinFx.label || '';
-    this.drawText(ctx, label, panel.x + panel.w / 2, panel.y + panel.h * 0.34, {
-      size: 13,
-      bold: true,
-      color: '#D85B25',
-    });
-    if (!this.checkinFx.coins || !this.images.gold) return;
-    const count = this.reducedMotion ? 1 : 5;
-    for (let i = 0; i < count; i += 1) {
-      const local = Math.max(0, t - i * 0.08);
-      const x = panel.x + panel.w * (0.38 + i * 0.06);
-      const y = panel.y + panel.h * 0.62 - local * 70;
-      ctx.globalAlpha = 1 - local;
-      ctx.drawImage(this.images.gold, x, y, 18, 18);
-      ctx.globalAlpha = 1;
     }
   }
 

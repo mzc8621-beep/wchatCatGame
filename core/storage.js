@@ -1,10 +1,14 @@
 const PREFIX = 'cat_game_';
 
 class Storage {
+  static read(key, defaultValue = null) {
+    const value = wx.getStorageSync(PREFIX + key);
+    return value === '' || value === undefined || value === null ? defaultValue : value;
+  }
+
   static get(key, defaultValue = null) {
     try {
-      const value = wx.getStorageSync(PREFIX + key);
-      return value === '' || value === undefined || value === null ? defaultValue : value;
+      return Storage.read(key, defaultValue);
     } catch (error) {
       return defaultValue;
     }
@@ -13,8 +17,9 @@ class Storage {
   static set(key, value) {
     try {
       wx.setStorageSync(PREFIX + key, value);
+      return true;
     } catch (error) {
-      // ignore
+      return false;
     }
   }
 
