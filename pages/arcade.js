@@ -4,6 +4,7 @@ const modes=[
   ['endless','无尽挑战','每五层迎战主管，通关三选一','tower'],
   ['escape','反向逃脱','控制黑闪，躲过主管的巡逻','portrait_flash'],
   ['weekly','本周活动','集印章，寻找办公室的秘密','portrait_sesame'],
+  ['studio','创作工坊','自制地图，挑战好友','portrait_coal'],
 ];
 class Arcade extends CollectionPage{
   onLoad(){return this.loadArt('kit',KIT_ASSET_PATHS,modes.map(m=>m[3]));}
