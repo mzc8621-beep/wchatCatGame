@@ -28,6 +28,7 @@ const { buildDailyLevel } = require('../data/daily');
 const { shouldShow, markDone, stepsOf, currentStep } = require('../core/tutorial');
 const { pendingBriefing, markBriefing } = require('../core/briefing');
 const duel = require('../core/duel');
+const Endless = require('../core/endless');
 const MatchSave = require('../core/match-save');
 const { peekMatchBonus, readInventory, consumeItem, addItem } = require('../core/inventory');
 const { hasMercyBox, consumeMercyBox, startNotice } = require('../core/easter');
@@ -94,7 +95,14 @@ class GamePage extends BasePage {
 
   onLoad() {
     this.mode = this.query.mode || 'campaign';
-    if (this.mode === 'daily') {
+    if (this.mode === 'endless') {
+      this.run = Endless.read().active;
+      if (!this.run || this.run.phase !== 'playing') {
+        this.app.navigateTo('endless', { replace:true });
+        return;
+      }
+      this.level = Endless.levelFor(this.run);
+    } else if (this.mode === 'daily') {
       const seed = this.query.seed ? String(this.query.seed) : todayKey();
       if (seed !== todayKey()) {
         this.expiredDaily = true;
@@ -106,7 +114,7 @@ class GamePage extends BasePage {
       const levelId = parseInt(this.query.levelId || '1', 10);
       this.level = LEVELS.find((item) => item.id === levelId) || LEVELS[0];
     }
-    const saved = MatchSave.read(this.mode);
+    const saved = this.run ? this.run.match : MatchSave.read(this.mode);
     if (this.mode === 'campaign' && MatchSave.snapshotOk(saved && saved.snapshot)) {
       this.level = LEVELS.forSave(this.level, saved);
     }
@@ -128,7 +136,7 @@ class GamePage extends BasePage {
       coffeeBag: 0,
       steelBag: 0,
     };
-    let canResume = MatchSave.matches(saved, this.mode, this.level, this.query.seed)
+    let canResume = (this.run ? MatchSave.snapshotOk(saved && saved.snapshot) : MatchSave.matches(saved, this.mode, this.level, this.query.seed))
       && (saved.snapshot.turn > 0 || saved.snapshot.undoUsed > 0);
     if (canResume && !this.engine.importState(saved.snapshot)) {
       canResume = false;
@@ -149,7 +157,7 @@ class GamePage extends BasePage {
       this.costsCommitted = !!saved.costsCommitted;
       this.trayHasSteel = !!saved.trayHasSteel;
     } else {
-      MatchSave.clear(this.mode);
+      if (!this.run) MatchSave.clear(this.mode);
       if (this.personal) {
         const bonus = peekBonuses();
         const bag = peekMatchBonus();
@@ -189,6 +197,12 @@ class GamePage extends BasePage {
     }
     if (this.level.revision) this.notice = this.level.plate ? '箱压开关落闸，闸口有猫时不可压'
       : this.level.glass.length ? '蓝色禁格能走猫，不能放东西' : '每次放箱或用道具都算一步';
+    if (this.run) {
+      this.freeHint = 0;
+      const mechanic = this.level.plate ? '箱压开关锁闸' : this.level.glass && this.level.glass.length ? '蓝色禁格不能放道具'
+        : this.level.boss ? '主管带队' : this.run.zone;
+      this.notice = mechanic + ' · 通关最多带走 2 箱';
+    }
     if (this.query.target) this.notice = `好友用了 ${this.query.target} 步，试试更少步围住它们`;
     if (this.expiredDaily) {
       delete this.query.target;
@@ -266,6 +280,12 @@ class GamePage extends BasePage {
 
   persistMatch() {
     if (this.skipPersist) return;
+    if (this.run) {
+      if (!this.engine || this.persisted || this.resultSent) return;
+      if (this.engine.status !== 'playing') this.persistResult();
+      else if (!Endless.commit(this.run,this.engine,this.playMs)) this.notice = '存档失败，请检查可用空间';
+      return;
+    }
     if (!this.engine || this.resultSent || this.engine.status !== 'playing') {
       if (this.engine && this.engine.status !== 'playing') MatchSave.clear(this.mode);
       return;
@@ -878,6 +898,10 @@ class GamePage extends BasePage {
 
   persistResult() {
     if (this.resultSent || this.persisted) return;
+    if (this.run) {
+      this.persisted = !!Endless.commit(this.run,this.engine,this.playMs);
+      return;
+    }
     this.persisted = true;
     MatchSave.clear(this.mode);
     if (this.mode === 'trial') {
@@ -939,6 +963,17 @@ class GamePage extends BasePage {
 
   gotoResult() {
     if (!this.alive || this.resultSent) return;
+    if (this.run) {
+      this.persistResult();
+      if (!this.persisted) {
+        this.resultDue = Date.now() + 1500;
+        this.notice = '保存失败，正在重试';
+        return;
+      }
+      this.resultSent = true;
+      this.app.navigateTo('endless', { replace:true });
+      return;
+    }
     this.resultSent = true;
     const escaped = this.engine.cats.filter((cat) => cat.escaped).length;
     const trapped = this.engine.cats.filter((cat) => !cat.escaped && cat.trapped).length;
@@ -982,7 +1017,7 @@ class GamePage extends BasePage {
       return;
     }
     if (this.engine.undoLeft() <= 0) {
-      this.notice = '本局只能免费撤回一次';
+      this.notice = '本局撤回次数已用完';
       this.app.render();
       return;
     }
@@ -1116,7 +1151,7 @@ class GamePage extends BasePage {
         }
         if (this.inRect(x, y, this.exitLeave)) {
           this.persistMatch();
-          this.app.navigateTo('home', { replace: true });
+          this.app.navigateTo(this.run ? 'endless' : 'home', { replace: true });
         }
         return;
       }
@@ -1820,6 +1855,7 @@ class GamePage extends BasePage {
   }
 
   levelTitleText() {
+    if (this.run) return this.run.floor + '层 · ' + (this.level.limit ? '余' + Math.max(0,this.level.limit-this.engine.turn) + '步' : this.level.boss ? '主管' : '无尽');
     if (this.level.limit) return this.level.id + '关 · 余' + Math.max(0,this.level.limit - this.engine.turn) + '步';
     if (this.mode === 'trial') return `试玩 ${this.level.id}`;
     if (this.level.chapter === 3 && this.mode === 'campaign') return `夜班 ${this.level.id}`;
@@ -1844,7 +1880,7 @@ class GamePage extends BasePage {
     const upcoming = this.engine.eventsOn && eventNames[this.engine.eventKindAt(this.engine.turn + untilEvent)];
     const labels = [
       this.level.medalMoves && this.personal ? `金章 ${this.engine.turn}/${this.level.medalMoves} 步` : `已走 ${this.engine.turn} 步`,
-      this.query.target ? `好友 ${this.query.target} 步` : `三星留 ${target} 箱`,
+      this.run ? '已过 ' + (this.run.floor - 1) + ' 层' : this.query.target ? `好友 ${this.query.target} 步` : `三星留 ${target} 箱`,
       this.engine.eventsOn ? `${untilEvent} 步后${upcoming || '事件'}` : `剩余 ${this.engine.obstaclesLeft} 箱`,
     ];
     const width = Math.min(324, w - 46);
@@ -1879,6 +1915,16 @@ class GamePage extends BasePage {
   }
 
   confirmRestart() {
+    if (this.run) {
+      if (!Endless.abandon(this.run,this.engine.turn)) {
+        this.restartConfirm = this.paused = false;
+        this.notice = '保存失败，请重试';
+        return;
+      }
+      this.skipPersist = true;
+      this.app.navigateTo('endless', { replace:true });
+      return;
+    }
     this.skipPersist = true;
     MatchSave.clear(this.mode);
     this.app.restartCurrent();
@@ -1886,8 +1932,8 @@ class GamePage extends BasePage {
 
   useHint() {
     if (this.animating || this.paused || this.engine.status !== 'playing') return;
-    if (this.mode === 'challenge') {
-      this.notice = '同关比拼不提供提示';
+    if (this.run || this.mode === 'challenge') {
+      this.notice = this.run ? '无尽挑战不提供提示' : '同关比拼不提供提示';
       this.app.render();
       return;
     }
@@ -2356,8 +2402,8 @@ class GamePage extends BasePage {
       const panel = { x: w * 0.12, y: h * 0.34, w: w * 0.76, h: 180 };
       this.drawPanel(ctx, { ...panel, radius: 24 });
       const restart = !!this.restartConfirm;
-      this.drawText(ctx, restart ? '重新开始？' : '离开这局？', w / 2, panel.y + 42, { size: 22, bold: true });
-      this.drawText(ctx, restart ? '本局进度会清掉，未使用的道具不会扣' : '进度会保留，下次还能继续', w / 2, panel.y + 78, { size: 14, color: '#8B6A5E' });
+      this.drawText(ctx, restart ? (this.run ? '结束本轮挑战？' : '重新开始？') : '离开这局？', w / 2, panel.y + 42, { size: 22, bold: true });
+      this.drawText(ctx, restart ? (this.run ? '保留最高层，下轮从首层开始' : '本局进度会清掉，未使用的道具不会扣') : '进度会保留，下次还能继续', w / 2, panel.y + 78, { size: 14, color: '#8B6A5E' });
       const stay = { x: w * 0.18, y: panel.y + 112, w: w * 0.3, h: 40 };
       const go = { x: w * 0.52, y: panel.y + 112, w: w * 0.3, h: 40 };
       if (restart) {
@@ -2368,7 +2414,7 @@ class GamePage extends BasePage {
         this.exitLeave = go;
       }
       this.drawButton(ctx, { ...stay, text: '继续本局', variant: 'secondary', fontSize: 14 });
-      this.drawButton(ctx, { ...go, text: restart ? '确认重开' : '返回首页', fontSize: 14 });
+      this.drawButton(ctx, { ...go, text: restart ? (this.run ? '确认结束' : '确认重开') : (this.run ? '回大厅' : '返回首页'), fontSize: 14 });
       ctx.restore();
       return;
     }
@@ -2380,8 +2426,8 @@ class GamePage extends BasePage {
     this.pauseRestart = { x: w * 0.24, y: panel.y + 128, w: w * 0.52, h: 40 };
     this.pauseHome = { x: w * 0.24, y: panel.y + 174, w: w * 0.52, h: 36 };
     this.drawButton(ctx, { ...this.pauseContinue, text: '继续抓猫', fontSize: 16 });
-    this.drawButton(ctx, { ...this.pauseRestart, text: '重新开始', variant: 'secondary', fontSize: 15 });
-    this.drawButton(ctx, { ...this.pauseHome, text: '返回首页', variant: 'success', fontSize: 15 });
+    this.drawButton(ctx, { ...this.pauseRestart, text: this.run ? '结束挑战' : '重新开始', variant: 'secondary', fontSize: 15 });
+    this.drawButton(ctx, { ...this.pauseHome, text: this.run ? '回大厅' : '返回首页', variant: 'success', fontSize: 15 });
     ctx.restore();
   }
 

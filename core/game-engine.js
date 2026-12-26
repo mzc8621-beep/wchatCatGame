@@ -67,7 +67,7 @@ class GameEngine {
     this.events = [];
     this.history = [];
     this.undoStack = [];
-    this.undoLimit = 1;
+    this.undoLimit = level.undoLimit || 1;
     this.undoUsed = 0;
     this.fish = level.fish ? { row: level.fish[0], col: level.fish[1], eaten: false } : null;
     const items = level.items || {};
@@ -455,6 +455,11 @@ class GameEngine {
           bonus = '另一格被占，只放了一箱';
         }
       }
+    }
+    if (this.level.supply && !this.spentTiles.has('supply')) {
+      this.spentTiles.add('supply');
+      this.obstaclesLeft++;
+      bonus = '机关补给 · 返还一个纸箱';
     }
     const result = this.commitAction([row, col], 'box');
     if (bonus) result.bonus = bonus;

@@ -22,6 +22,7 @@ const {
 } = require('./audio');
 
 const routes = {
+  endless: require('../pages/endless'),
   loading: LoadingPage,
   home: HomePage,
   levels: LevelSelectPage,
@@ -95,6 +96,7 @@ class App {
 
   openLaunchOrHome() {
     const launch = this.readLaunchQuery();
+    if (launch.endless === '1') return this.navigateTo('endless', { replace:true });
     const route = this.resolveChallenge(launch);
     if (route) {
       this.navigateTo('challenge', { query: route, replace: true });
@@ -111,8 +113,12 @@ class App {
   }
 
   handleShowQuery(query) {
-    if (!query || (!query.seed && !query.levelId)) return;
+    if (!query || (!query.seed && !query.levelId && query.endless !== '1')) return;
     if (!this.currentPage || this.pageStack[0] && this.pageStack[0].routeName === 'loading') return;
+    if (query.endless === '1') {
+      if (this.currentPage.persistMatch) this.currentPage.persistMatch();
+      return this.navigateTo('endless', { replace:true });
+    }
     const route = this.resolveChallenge(query);
     if (!route) {
       if (typeof wx !== 'undefined' && wx.showToast) {
@@ -211,7 +217,7 @@ class App {
     }
 
     if (page.onLoad) page.onLoad();
-    if (routeName === 'home' || routeName === 'levels' || routeName === 'cafe' || routeName === 'book' || routeName === 'result' || routeName === 'rank' || routeName === 'achievements' || routeName === 'loading') {
+    if (routeName === 'endless' || routeName === 'home' || routeName === 'levels' || routeName === 'cafe' || routeName === 'book' || routeName === 'result' || routeName === 'rank' || routeName === 'achievements' || routeName === 'loading') {
       playBgm('home');
     }
     if (routeName === 'game') playBgm(query.mode === 'daily' ? 'daily' : 'game');

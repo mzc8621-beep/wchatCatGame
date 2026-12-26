@@ -134,6 +134,7 @@ class LevelSelectPage extends BasePage {
     const top = (safe.top || 0) + 4;
     const bottom = Math.min(h - 12, (safe.bottom || h) - 6, h - (this.chapter === 2 ? 244 : 145) * this.scene.scale);
     this.backRect = { x: 12, y: top, w: 44, h: 44 };
+    this.endlessRect = { x: 62, y: top, w: Math.min(132,w-174), h:44 };
     const tabY = Math.max(top + 46, 166 * this.scene.scale);
     const tabW = Math.min(125, (w - 40) / 3);
     this.chapterTabs = chapters.map(({ id: chapter }) => ({
@@ -259,6 +260,9 @@ class LevelSelectPage extends BasePage {
   }
 
   hitTest(x, y) {
+    if (this.chapter !== 3 && this.inRect(x,y,this.endlessRect)) {
+      return { name:'endless', ...this.endlessRect, onTap: () => this.app.navigateTo('endless',{ replace:true }) };
+    }
     for (const btn of this.pageButtons) {
       if (this.inRect(x, y, btn) && this.page + btn.delta >= 0 && this.page + btn.delta < this.pageCount) {
         return { name: 'page', ...btn, onTap: () => this.turnPage(btn.delta) };
@@ -419,6 +423,11 @@ class LevelSelectPage extends BasePage {
   drawHud(ctx) {
     const { w } = this.layout;
     this.drawSprite(ctx, this.images.back, this.backRect, this.pressScale.back);
+    if (this.chapter !== 3) {
+      const b = this.endlessRect;
+      this.drawPanel(ctx, { ...b, y:b.y+4, h:36, radius:18, fill:'#382663', border:'#FFD776' });
+      this.drawText(ctx,'∞  无尽挑战',b.x+b.w/2,b.y+21,{ size:16,bold:true,color:'#FFE190' });
+    }
     if (this.chapter === 3) {
       const medals = Object.keys(this.progress.medals || {}).filter(id => this.progress.medals[id]).length;
       const title = this.chapterUnlocked(3) ? `夜班金章  ${medals} / 20` : '第三章 · 夜班';
