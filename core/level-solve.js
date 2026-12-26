@@ -17,10 +17,12 @@ function keyOf(engine) {
   const fish = engine.fish && !engine.fish.eaten
     ? `${engine.fish.row},${engine.fish.col}`
     : 'x';
-  const movers = (engine.movers || []).map((item) => `${item.row},${item.col}`).join(';');
+  const movers = (engine.movers || []).map((item) => `${item.row},${item.col},${item.dir}`).join(';');
   return [
     [...engine.spentTiles].sort().join(';'),
     engine.turn,
+    engine.coffeeSkip,
+    engine.jam ? `${engine.jam.row},${engine.jam.col}` : '-',
     engine.obstaclesLeft,
     engine.fishCount,
     engine.coffeeCount,
@@ -101,7 +103,7 @@ function actionsOf(engine, options = {}) {
 
 function search(level, options = {}) {
   const cap = options.cap || 8000;
-  const start = new GameEngine({ ...level, events: false }, { simulate: true });
+  const start = new GameEngine(level, { simulate: true });
   if (start.status === 'won') {
     return { status: 'won', nodes: 0, leftover: start.obstaclesLeft, moves: 0, path: [] };
   }
@@ -109,7 +111,7 @@ function search(level, options = {}) {
     return { status: start.status, nodes: 0, leftover: start.obstaclesLeft, moves: 0, path: [] };
   }
 
-  const worker = new GameEngine({ ...level, events: false }, { simulate: true });
+  const worker = new GameEngine(level, { simulate: true });
   const stack = [{ snap: start.exportState(), path: [] }];
   const seen = new Set();
   let nodes = 0;
@@ -172,7 +174,7 @@ function solveLevel(level, options = {}) {
 }
 
 function catDistances(level) {
-  const engine = new GameEngine({ ...level, events: false }, { simulate: true });
+  const engine = new GameEngine(level, { simulate: true });
   return engine.cats.map((cat) => {
     const path = engine.findExitPath(cat);
     return {

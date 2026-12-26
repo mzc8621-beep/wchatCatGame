@@ -1,5 +1,5 @@
 {
-  "description": "《别让猫猫下班》微信小游戏首版 MVP",
+  "description": "别让猫猫下班 · 夜班加速带",
   "setting": {
     "urlCheck": false,
     "es6": true,
@@ -46,6 +46,18 @@
       {
         "value": ".md",
         "type": "suffix"
+      },
+      {
+        "value": "dist",
+        "type": "folder"
+      },
+      {
+        "value": "node_modules",
+        "type": "folder"
+      },
+      {
+        "type": "file",
+        "value": "package-lock.json"
       }
     ],
     "include": []

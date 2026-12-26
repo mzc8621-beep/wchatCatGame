@@ -3670,4 +3670,4 @@ const LEVELS = [
 
 const CHAPTER2 = require('./chapter2');
 
-module.exports = LEVELS.concat(CHAPTER2);
+module.exports = LEVELS.concat(CHAPTER2, require('./chapter3'));

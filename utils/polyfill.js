@@ -1,5 +1,6 @@
-if (!CanvasRenderingContext2D.prototype.roundRect) {
-  CanvasRenderingContext2D.prototype.roundRect = function roundRect(x, y, w, h, r) {
+module.exports = function installRoundRect(ctx) {
+  if (typeof ctx.roundRect === 'function') return;
+  ctx.roundRect = function roundRect(x, y, w, h, r) {
     const radius = Math.min(r, w / 2, h / 2);
     this.moveTo(x + radius, y);
     this.arcTo(x + w, y, x + w, y + h, radius);
@@ -9,4 +10,4 @@ if (!CanvasRenderingContext2D.prototype.roundRect) {
     this.closePath();
     return this;
   };
-}
+};

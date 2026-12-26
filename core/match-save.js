@@ -1,11 +1,11 @@
 const Storage = require('./storage');
 
 const LEGACY_KEY = 'matchSave';
-const MODES = ['campaign', 'daily', 'challenge'];
+const MODES = ['campaign', 'daily', 'challenge', 'trial'];
 
 function matchId(mode, level, seed) {
   if (mode === 'daily') return `daily:v2:${(level && level.dailyKey) || seed || ''}`;
-  if (mode === 'challenge') return `challenge:${(level && level.id) || 0}`;
+  if (mode === 'trial' || mode === 'challenge') return `${mode}:${(level && level.id) || 0}`;
   return `campaign:${(level && level.id) || 0}`;
 }
 

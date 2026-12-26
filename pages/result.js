@@ -1,4 +1,5 @@
 const BasePage = require('./base');
+const { chapterOf } = require('../data/chapters');
 const LEVELS = require('../data/levels');
 const { loadImages, resolveSrc } = require('../core/assets');
 const { tryTurn } = require('../core/turn-review');
@@ -139,7 +140,7 @@ class ResultPage extends BasePage {
   scoreLine() {
     const sec = Math.max(0, this.elapsed || 0);
     if (this.mode === 'daily') return `今日挑战 · ${this.moves} 步 · ${sec} 秒`;
-    const shown = this.levelId > 50 ? `大厂 ${this.levelId}` : `第 ${this.levelId} 关`;
+    const shown = this.levelId > 50 ? `${chapterOf(this.levelId).name} ${this.levelId}` : `第 ${this.levelId} 关`;
     return `${shown} · ${this.moves} 步 · ${sec} 秒`;
   }
 
@@ -220,8 +221,8 @@ class ResultPage extends BasePage {
         this.app.navigateTo('game', { query: { mode: 'daily', seed: this.seed }, replace: true });
         return;
       }
-      if (this.mode === 'challenge') {
-        this.app.navigateTo('game', { query: { levelId: this.levelId, mode: 'challenge' }, replace: true });
+      if (this.mode === 'challenge' || this.mode === 'trial') {
+        this.app.navigateTo('game', { query: { levelId: this.levelId, mode: this.mode }, replace: true });
         return;
       }
       if (this.status === 'won') {
@@ -234,6 +235,10 @@ class ResultPage extends BasePage {
       } else {
         this.app.navigateTo('game', { query: { levelId: this.levelId, mode: this.mode }, replace: true });
       }
+      return;
+    }
+    if (this.inRect(x, y, this.shareBtn) && this.mode === 'trial') {
+      this.app.navigateTo('levels', { query: { chapter: 3, trialId: this.levelId }, replace: true });
       return;
     }
     if (this.inRect(x, y, this.shareBtn)) {
@@ -324,6 +329,7 @@ class ResultPage extends BasePage {
         ctx.fill();
       }
     }
+    (level.boosts || []).forEach(pos => mark('»', pos));
     if (level.shift) level.shift.cells.forEach(({ row, col }) => {
       if (!before.spentTiles.includes(`${row},${col}`)) mark(level.shift.mark, [row, col]);
     });
@@ -495,8 +501,9 @@ class ResultPage extends BasePage {
     if (this.status !== 'won') this.drawFailCaption(ctx);
     if (this.reviewBtn) this.drawButton(ctx, { ...this.reviewBtn, text: '逐步复盘  ›', fontSize: 16 });
     this.drawButton(ctx, { ...this.homeBtn, text: '返回首页', variant: 'secondary', fontSize: 15 });
-    this.drawButton(ctx, { ...this.shareBtn, text: '发给好友', variant: 'primary', fontSize: 15 });
+    this.drawButton(ctx, { ...this.shareBtn, text: this.mode === 'trial' ? '夜班选关' : '发给好友', variant: 'primary', fontSize: 15 });
     const stats = [];
+    if (this.query.newMedal) stats.push('夜班金章');
     if (this.status === 'won' && this.coins) stats.push(`+${this.coins} 金币`);
     if (this.status === 'won' && this.bestMoves) stats.push(`最佳 ${this.bestMoves} 步`);
     if (this.status === 'won' && this.query.shortfall) stats.push(`三星还差 ${this.query.shortfall} 箱`);

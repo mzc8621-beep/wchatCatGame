@@ -1,4 +1,5 @@
 const { reviewTurns, applyTool } = require('../core/turn-review');
+const { drawSkyline, drawBoost } = require('../core/night');
 const BasePage = require('./base');
 const LEVELS = require('../data/levels');
 const { recordWin, recordDaily, unlockCats, readProgress, isCleared, readDaily, bestMovesOf, starCount } = require('../core/progress');
@@ -169,6 +170,12 @@ class GamePage extends BasePage {
       }
       this.playMs = 0;
     }
+    if (this.level.chapter === 3 && !canResume) {
+      this.notice = this.level.shift ? this.level.shift.tip : '紫色加速带可用纸箱封住';
+    }
+    if (this.level.medalMoves && this.personal && !canResume) {
+      this.notice = `金章目标：${this.level.medalMoves} 步内三星通关`;
+    }
     if (this.expiredDaily) {
       this.notice = '这场挑战已结束，已换成今天的图';
     }
@@ -184,7 +191,9 @@ class GamePage extends BasePage {
       this.tutorial = { steps: stepsOf(this.level.id), index: 0 };
       this.syncTutorialHint();
     } else if (!canResume) {
-      this.briefing = pendingBriefing(this.level, this.mode);
+      this.briefing = this.mode === 'trial'
+        ? { key: 'trial', title: '夜班试玩 · 不计成绩', text: '停在紫色箭头上多走一格，黑闪多走两格。' }
+        : pendingBriefing(this.level, this.mode);
     }
     stopOffice();
     playBgm(this.mode === 'daily' ? 'daily' : 'game');
@@ -541,6 +550,11 @@ class GamePage extends BasePage {
         this.addFx('bolt', vis.row, vis.col, now + 180, 0.3);
         wait = 120;
       }
+    } else if (event.kind === 'boost' && vis) {
+      this.addFx('bolt', event.at[0], event.at[1], now + 260, 0.58);
+      this.notice = '踩中加速带，猫咪加速了！';
+      playSfx('flash');
+      wait = this.reducedMotion ? 0 : 110;
     } else if (event.kind === 'dust' && vis) {
       this.addFx('dust', event.at[0], event.at[1], now + 180, 0.36);
       wait = 40;
@@ -847,6 +861,10 @@ class GamePage extends BasePage {
     if (this.resultSent || this.persisted) return;
     this.persisted = true;
     MatchSave.clear(this.mode);
+    if (this.mode === 'trial') {
+      this.lastReward = { coins: 0, achievements: [] };
+      return;
+    }
     if (this.mode !== 'challenge') this.engine.personality.save();
     const escaped = this.engine.cats.filter((cat) => cat.escaped).length;
     let coins = 0;
@@ -864,9 +882,12 @@ class GamePage extends BasePage {
         const progress = readProgress();
         const firstClear = !isCleared(progress, this.level.id);
         const prevStars = starCount(progress, this.level.id);
-        recordWin(this.level.id, stars, this.engine.turn);
+        const hadMedal = !!progress.medals[this.level.id];
+        const updated = recordWin(this.level.id, stars, this.engine.turn);
+        this.newMedal = !!updated.medals[this.level.id] && !hadMedal;
         require('../core/tasks').noteCampaignWin(stars);
         coins = winReward({ stars, firstClear, prevStars });
+        if (this.newMedal) coins += 20;
       }
       if (coins) addCoins(coins);
     }
@@ -919,10 +940,11 @@ class GamePage extends BasePage {
         escaped,
         trapped,
         turns: reviewTurns(this.engine),
+        newMedal: this.newMedal,
         failReview: this.engine.status === 'won' ? '' : this.failReview(),
         coins: this.lastReward.coins || 0,
         elapsed: Math.max(0, Math.round(this.playMs / 1000)),
-        bestMoves: this.mode === 'daily'
+        bestMoves: this.mode === 'trial' ? 0 : this.mode === 'daily'
           ? (readDaily().bestMoves || 0)
           : bestMovesOf(readProgress(), this.level.id),
         badge: (this.lastReward.achievements[0] && this.lastReward.achievements[0].title) || '',
@@ -1043,7 +1065,7 @@ class GamePage extends BasePage {
     }
 
     if (this.briefing) {
-      markBriefing(this.briefing.key);
+      if (this.mode !== 'trial') markBriefing(this.briefing.key);
       this.briefing = pendingBriefing(this.level, this.mode);
       this.refreshLayout();
       this.app.render();
@@ -1289,7 +1311,9 @@ class GamePage extends BasePage {
     const layout = this.layout || this.computeLayout();
     const { w, h } = layout;
     const desk = this.level && this.level.chapter === 2 ? this.images.ch2_game : this.images.match_desk;
-    if (desk) {
+    if (this.level && this.level.chapter === 3) {
+      drawSkyline(ctx, w, h);
+    } else if (desk) {
       const ratio = Math.max(w / desk.width, h / desk.height);
       const dw = desk.width * ratio;
       const dh = desk.height * ratio;
@@ -1308,6 +1332,15 @@ class GamePage extends BasePage {
     }
 
     this.drawHud(ctx);
+    if (this.level.chapter === 3 && !this.skillCardVisible()) {
+      const gap = layout.boardFrame.y - layout.navBottom;
+      if (gap > 46) {
+        const caption = this.level.name.split('：').pop();
+        const label = this.personal ? `${caption}  ·  金章 ≤ ${this.level.medalMoves} 步` : caption;
+        this.drawText(ctx, label, w / 2, layout.navBottom + gap / 2,
+          { size: 15, bold: true, color: '#FFF1C5' });
+      }
+    }
     if (this.skillCardVisible()) this.drawSkillCard(ctx);
     this.drawBoard(ctx);
     this.drawTurnStats(ctx);
@@ -1326,9 +1359,10 @@ class GamePage extends BasePage {
     ctx.roundRect(frame.x + 2, frame.y + 6, frame.w, frame.h, 22);
     ctx.fill();
     const grad = ctx.createLinearGradient(frame.x, frame.y, frame.x, frame.y + frame.h);
-    grad.addColorStop(0, '#9BE7C8');
-    grad.addColorStop(0.45, '#62D6A4');
-    grad.addColorStop(1, '#2CA478');
+    const night = this.level.chapter === 3;
+    grad.addColorStop(0, night ? '#E6DCFF' : '#9BE7C8');
+    grad.addColorStop(0.45, night ? '#BFA2FC' : '#62D6A4');
+    grad.addColorStop(1, night ? '#8660C4' : '#2CA478');
     ctx.fillStyle = grad;
     ctx.beginPath();
     ctx.roundRect(frame.x, frame.y, frame.w, frame.h, 22);
@@ -1559,7 +1593,7 @@ class GamePage extends BasePage {
       const flash = this.engine.cats.find((cat) => cat.type === 'black' && cat.telegraph === 'bolt');
       return { text: skillHint, icon: flash ? this.images.fx_bolt : this.images.steel_tool };
     }
-    if (this.engine.eventBubble || this.engine.eventNotice) {
+    if (this.engine.eventBubble || this.engine.pendingEvent) {
       const kind = this.engine.pendingEvent || this.lastWorldName || '';
       return {
         text: this.engine.eventBubble || this.engine.eventNotice,
@@ -1570,6 +1604,7 @@ class GamePage extends BasePage {
       return { text: '试试发光的格子', icon: this.images.hint_tool };
     }
     if (this.engine.activeTiles().length) return { text: this.level.shift.tip, icon: this.images.tool };
+    if (this.level.boosts) return { text: '紫色箭头多走一格，黑闪多走两格', icon: this.images.fx_bolt };
     return { text: '按住预判猫咪落点，松手放箱', icon: this.images.tool };
   }
 
@@ -1776,6 +1811,8 @@ class GamePage extends BasePage {
   }
 
   levelTitleText() {
+    if (this.mode === 'trial') return `试玩 ${this.level.id}`;
+    if (this.level.chapter === 3 && this.mode === 'campaign') return `夜班 ${this.level.id}`;
     const chapterTitle = this.level.chapter === 2
       ? `大厂 ${this.level.id}`
       : `第 ${this.level.id} 关`;
@@ -1792,10 +1829,13 @@ class GamePage extends BasePage {
     if (space < 46) return;
     const cy = base + space / 2;
     const target = this.level.star3 != null ? this.level.star3 : defaultStarCuts(this.level).star3;
+    const untilEvent = 4 - this.engine.turn % 4;
+    const eventNames = { boss: '巡查', delivery: '外卖', printer: '卡纸', supply: '补给' };
+    const upcoming = this.engine.eventsOn && eventNames[this.engine.eventKindAt(this.engine.turn + untilEvent)];
     const labels = [
-      `已走 ${this.engine.turn} 步`,
+      this.level.medalMoves && this.personal ? `金章 ${this.engine.turn}/${this.level.medalMoves} 步` : `已走 ${this.engine.turn} 步`,
       `三星留 ${target} 箱`,
-      this.engine.eventsOn ? `${4 - this.engine.turn % 4} 步后有事件` : `剩余 ${this.engine.obstaclesLeft} 箱`,
+      this.engine.eventsOn ? `${untilEvent} 步后${upcoming || '事件'}` : `剩余 ${this.engine.obstaclesLeft} 箱`,
     ];
     const width = Math.min(324, w - 46);
     this.drawCreamCard(ctx, { x: (w - width) / 2, y: cy - 16, w: width, h: 32 }, 16);
@@ -1865,11 +1905,22 @@ class GamePage extends BasePage {
   drawBoard(ctx) {
     const { boardX, boardY, boardW, boardH, cell, boardFrame } = this.layout;
     ctx.save();
-    this.drawMintFrame(ctx, boardFrame, this.level.chapter === 2 ? '#D7F3EA' : '#F4E2C4');
+    this.drawMintFrame(ctx, boardFrame, this.level.chapter === 3 ? '#D9D0FA' : (this.level.chapter === 2 ? '#D7F3EA' : '#F4E2C4'));
 
     const boardImage = this.level.chapter === 2 ? (this.images.ch2_board7 || this.images.board7) : this.images.board7;
     const tileImage = this.level.chapter === 2 ? (this.images.ch2_tile || this.images.tile) : this.images.tile;
-    if (this.level.rows === 7 && this.level.cols === 7 && boardImage) {
+    if (this.level.chapter === 3) {
+      for (let row = 0; row < this.level.rows; row += 1) {
+        for (let col = 0; col < this.level.cols; col += 1) {
+          const x = boardX + cell * col + 1.5;
+          const y = boardY + cell * row + 1.5;
+          ctx.fillStyle = (row + col) % 2 ? '#FFF4DD' : '#FFFBF2';
+          ctx.beginPath();
+          ctx.roundRect(x, y, cell - 3, cell - 3, 7);
+          ctx.fill();
+        }
+      }
+    } else if (this.level.rows === 7 && this.level.cols === 7 && boardImage) {
       ctx.drawImage(boardImage, boardX, boardY, boardW, boardH);
     } else {
       const gap = 4;
@@ -1891,6 +1942,9 @@ class GamePage extends BasePage {
         const cellKey = `${row},${col}`;
         const cx = boardX + col * cell + cell / 2;
         const cy = boardY + row * cell + cell / 2;
+        if (this.engine.boosts.has(cellKey) && !this.displayBlocks.has(cellKey)) {
+          drawBoost(ctx, cx, cy, cell);
+        }
         if (this.engine.exitSet.has(cellKey)) {
           this.drawCentered(ctx, this.images.exit, cx, cy, cell * 0.92);
         }

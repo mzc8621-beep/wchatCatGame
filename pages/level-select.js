@@ -1,4 +1,7 @@
 const BasePage = require('./base');
+const { chapters, chapterOf } = require('../data/chapters');
+const { drawSkyline } = require('../core/night');
+const TRIALS = [71, 75, 83];
 const LEVELS = require('../data/levels');
 const { readSettings } = require('../core/settings');
 const { loadImages } = require('../core/assets');
@@ -40,10 +43,10 @@ class LevelSelectPage extends BasePage {
 
   onLoad() {
     this.progress = readProgress();
-    const current = currentLevelId(this.progress);
-    this.chapter = current > 50 ? 2 : 1;
+    const current = this.query.chapter === 3 ? (TRIALS.includes(this.query.trialId) ? this.query.trialId : 71) : currentLevelId(this.progress);
+    this.chapter = chapterOf(current).id;
     this.pageCount = Math.max(1, Math.ceil(this.chapterLevels().length / PAGE_SIZE));
-    const localIndex = this.chapter === 2 ? Math.max(0, current - 51) : Math.max(0, current - 1);
+    const localIndex = current - chapterOf(current).first;
     this.page = Math.min(this.pageCount - 1, Math.floor(localIndex / PAGE_SIZE));
     this.layoutScene();
     require('../core/packs').ensurePacks(['level', 'kit', 'extra', 'audio']).then(() => loadImages({
@@ -80,7 +83,7 @@ class LevelSelectPage extends BasePage {
   }
 
   chapterLevels() {
-    return LEVELS.filter((level) => (this.chapter === 2 ? level.id > 50 : level.id <= 50));
+    return LEVELS.filter((level) => chapterOf(level.id).id === this.chapter);
   }
 
   pageLevels() {
@@ -90,11 +93,12 @@ class LevelSelectPage extends BasePage {
 
   chapterUnlocked(chapter) {
     if (chapter === 1) return true;
-    return isCleared(this.progress, 50) || (this.progress.unlocked || 1) > 50;
+    const first = chapters[chapter - 1].first;
+    return isCleared(this.progress, first - 1) || (this.progress.unlocked || 1) >= first;
   }
 
   switchChapter(chapter) {
-    if (!this.chapterUnlocked(chapter)) {
+    if (chapter !== 3 && !this.chapterUnlocked(chapter)) {
       wx.showToast({ title: '先通过第 50 关', icon: 'none' });
       return;
     }
@@ -131,9 +135,9 @@ class LevelSelectPage extends BasePage {
     const bottom = Math.min(h - 12, (safe.bottom || h) - 6, h - (this.chapter === 2 ? 244 : 145) * this.scene.scale);
     this.backRect = { x: 12, y: top, w: 44, h: 44 };
     const tabY = Math.max(top + 46, 166 * this.scene.scale);
-    const tabW = Math.min(144, (w - 58) / 2);
-    this.chapterTabs = [1, 2].map(chapter => ({
-      chapter, x: w / 2 + (chapter === 1 ? -tabW - 4 : 4), y: tabY, w: tabW, h: 40,
+    const tabW = Math.min(125, (w - 40) / 3);
+    this.chapterTabs = chapters.map(({ id: chapter }) => ({
+      chapter, x: w / 2 - tabW / 2 + (chapter - 2) * (tabW + 5), y: tabY, w: tabW, h: 40,
     }));
     this.statsY = Math.max(tabY + 64, 461 * this.scene.scale);
     this.footerY = bottom - 44;
@@ -171,7 +175,7 @@ class LevelSelectPage extends BasePage {
 
   nodeState(level) {
     const unlocked = level.id <= (this.progress.unlocked || 1);
-    if (!unlocked) return 'locked';
+    if (!unlocked) return TRIALS.includes(level.id) ? 'trial' : 'locked';
     if (isCleared(this.progress, level.id)) return 'cleared';
     if (level.id === currentLevelId(this.progress)) return 'current';
     return 'available';
@@ -303,6 +307,11 @@ class LevelSelectPage extends BasePage {
   openLevel(level) {
     if (this.busy || !this.alive) return;
     const state = this.nodeState(level);
+    if (state === 'trial') {
+      this.busy = true;
+      this.app.navigateTo('game', { query: { levelId: level.id, mode: 'trial' }, replace: true });
+      return;
+    }
     if (state === 'locked') {
       this.lockShake[level.id] = { start: Date.now(), until: Date.now() + 360 };
       wx.showToast({
@@ -366,12 +375,20 @@ class LevelSelectPage extends BasePage {
       const locked = !this.chapterUnlocked(tab.chapter);
       this.drawPanel(ctx, { ...tab, radius: 20, fill: active ? '#FFAC50' : '#FFF8ED',
         border: active ? '#C36123' : '#D9B68B' });
-      this.drawText(ctx, tab.chapter === 1 ? '第一章 · 办公室' : '第二章 · 大厂',
-        tab.x + tab.w / 2, tab.y + 20, { size: 14, bold: true, color: locked ? '#866F60' : '#542B1C' });
+      this.drawText(ctx, tab.chapter === 3 && locked ? '夜班试玩' : chapters[tab.chapter - 1].name,
+        tab.x + tab.w / 2, tab.y + 20, { size: 14, bold: true, color: locked && tab.chapter !== 3 ? '#866F60' : '#542B1C' });
     });
   }
 
   drawDesk(ctx) {
+    if (this.chapter === 3) {
+      const { w, h } = this.layout;
+      drawSkyline(ctx, w, h);
+      const y = this.statsY - 28;
+      this.drawPanel(ctx, { x: 13, y, w: w - 26, h: this.footerY + 47 - y, radius: 26,
+        fill: '#F3ECFF', border: '#AB95EE' });
+      return;
+    }
     if (this.chapter === 2) {
       const image = this.images.ch2_select;
       const { w, h } = this.layout;
@@ -402,6 +419,16 @@ class LevelSelectPage extends BasePage {
   drawHud(ctx) {
     const { w } = this.layout;
     this.drawSprite(ctx, this.images.back, this.backRect, this.pressScale.back);
+    if (this.chapter === 3) {
+      const medals = Object.keys(this.progress.medals || {}).filter(id => this.progress.medals[id]).length;
+      const title = this.chapterUnlocked(3) ? `夜班金章  ${medals} / 20` : '第三章 · 夜班';
+      this.drawText(ctx, title, (w - 28) / 2, this.backRect.y + 22,
+        { size: 16, bold: true, color: '#FFF0BB' });
+    }
+    if (this.chapter === 3 && !this.chapterUnlocked(3)) {
+      this.drawText(ctx, '试玩不计成绩 · 通过第 70 关解锁', w / 2, this.statsY, { size: 13, bold: true });
+      return;
+    }
     const levels = this.chapterLevels();
     const cleared = levels.filter(level => isCleared(this.progress, level.id)).length;
     const stars = levels.reduce((n, level) => n + starCount(this.progress, level.id), 0);
@@ -413,7 +440,7 @@ class LevelSelectPage extends BasePage {
 
   drawNode(ctx, node) {
     const state = this.nodeState(node.level);
-    const image = this.images[state] || this.images.available;
+    const image = state === 'trial' ? this.images.current : this.images[state] || this.images.available;
     const scaleState = this.pressScale[`level_${node.level.id}`];
     let scale = scaleState ? scaleState.value : 1;
     if (state === 'current' && !this.reducedMotion) {
@@ -429,6 +456,18 @@ class LevelSelectPage extends BasePage {
     }
     ctx.drawImage(image, node.x, node.y, node.w, node.h);
 
+    if (this.progress.medals && this.progress.medals[node.level.id]) {
+      const x = node.x + node.w * 0.87;
+      const y = node.y + node.h * 0.1;
+      ctx.beginPath();
+      ctx.arc(x, y, 11, 0, 2 * Math.PI);
+      ctx.fillStyle = '#FFCB47';
+      ctx.fill();
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = '#CB781F';
+      ctx.stroke();
+      this.drawText(ctx, '金', x, y, { size: 12, bold: true, color: '#7A3F0D' });
+    }
     const numberY = node.y + node.h * 0.42;
     this.drawText(ctx, String(node.level.id), node.x + node.w / 2, numberY, {
       size: Math.max(16, Math.floor(node.w * 0.34)),
@@ -453,7 +492,7 @@ class LevelSelectPage extends BasePage {
         ctx.drawImage(icon, cx - size / 2, cy - size / 2, size, size);
       }
     } else {
-      this.drawText(ctx, state === 'current' ? '当前关' : '可挑战', node.x + node.w / 2, node.y + node.h * 0.69, {
+      this.drawText(ctx, state === 'current' ? '当前关' : state === 'trial' ? '试玩' : '可挑战', node.x + node.w / 2, node.y + node.h * 0.69, {
         size: Math.min(12, node.w * 0.18),
         bold: true,
         color: '#633722',

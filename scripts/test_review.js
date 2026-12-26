@@ -67,13 +67,13 @@ for (const [w, h, top, bottom] of [[320, 568, 20, 0], [375, 667, 20, 0], [390, 8
   app.systemInfo = { windowWidth: w, windowHeight: h, safeArea: { top, bottom: h - bottom, left: 0, right: w } };
   const page = new Select(app);
   page.ready = true;
-  page.progress = { unlocked: 70, stars: { 1: 1, 51: 2 }, cleared: { 1: true, 51: true } };
-  for (const chapter of [1, 2]) {
+  page.progress = { unlocked: 90, stars: { 1: 1, 51: 2, 71: 2 }, cleared: { 1: true, 51: true, 71: true } };
+  for (const chapter of [1, 2, 3]) {
     page.switchChapter(chapter);
     page.atriumOpen = false;
     for (let index = 0; index < page.pageCount; index += 1) {
       assert.strictEqual(page.page, index);
-      assert.strictEqual(page.starTarget.id, chapter === 1 ? 1 : 51);
+      assert.strictEqual(page.starTarget.id, [1, 51, 71][chapter - 1]);
       const rects = [page.backRect, ...page.chapterTabs, ...page.nodes, ...page.pageButtons,
         page.starHuntBtn, page.chestBtn].filter(Boolean);
       rects.forEach((r, i) => {

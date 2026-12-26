@@ -1,13 +1,17 @@
 {
   "name": "dont-let-cats-leave-work",
-  "version": "0.1.0",
+  "version": "0.3.0",
   "private": true,
-  "description": "《别让猫猫下班》微信小游戏首版 MVP",
+  "description": "别让猫猫下班 · 夜班加速带",
   "scripts": {
     "check": "node scripts/check.js",
-    "test": "node scripts/test_engine.js && node scripts/test_match_layout.js && node scripts/test_daily_shift.js && node scripts/test_review.js",
+    "test": "node scripts/test_engine.js && node scripts/test_match_layout.js && node scripts/test_daily_shift.js && node scripts/test_review.js && node scripts/test_night.js",
     "audit:daily": "node scripts/test_daily_shift.js 90",
-    "audit": "node scripts/audit_levels.js"
+    "audit": "node scripts/audit_levels.js",
+    "build:wechat": "node scripts/build_wechat.js",
+    "verify:wechat": "node scripts/verify_wechat.js"
   },
-  "devDependencies": {}
+  "devDependencies": {
+    "sharp": "0.34.5"
+  }
 }

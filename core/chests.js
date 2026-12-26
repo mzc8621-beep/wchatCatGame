@@ -1,13 +1,14 @@
 const Storage = require('./storage');
 const { isCleared, readProgress } = require('./progress');
 
-const CHESTS = {
-  1: { last: 50, reward: 120, name: '办公室章节宝箱' },
-  2: { last: 70, reward: 180, name: '大厂章节宝箱' },
-};
+const { chapters } = require('../data/chapters');
+const CHESTS = {};
+chapters.forEach(chapter => {
+  CHESTS[chapter.id] = { ...chapter, name: chapter.name + '章节宝箱' };
+});
 
 function readChests() {
-  return Storage.get('chests', { 1: false, 2: false }) || { 1: false, 2: false };
+  return Storage.get('chests', {}) || {};
 }
 
 function chapterCleared(chapter, progress = readProgress()) {

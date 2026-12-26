@@ -45,7 +45,7 @@ function evaluateResult(payload = {}) {
   const unlocked = [];
   const stats = readStats();
   const hour = new Date().getHours();
-  if (payload.mode === 'challenge') {
+  if (payload.mode === 'challenge' || payload.mode === 'trial') {
     return { unlocked, stats };
   }
 

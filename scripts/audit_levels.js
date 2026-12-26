@@ -15,7 +15,7 @@ function nameIssues(level) {
 
 const report = [];
 LEVELS.forEach((level) => {
-  const engine = new GameEngine({ ...level, events: false });
+  const engine = new GameEngine(level);
   const issues = nameIssues(level);
   if (engine.status !== 'playing') issues.push(`开局已结算:${engine.status}`);
   const distances = catDistances(level);

@@ -56,6 +56,7 @@ class GameEngine {
     this.playerBlocks = new Set();
     this.steelBlocks = new Set();
     this.obstaclesLeft = level.obstacles;
+    this.boosts = new Set((level.boosts || []).map(([r, c]) => key(r, c)));
     this.spentTiles = new Set();
     this.turn = 0;
     this.status = 'playing';
@@ -413,7 +414,10 @@ class GameEngine {
     if (tile) {
       this.spentTiles.add(key(row, col));
       const kind = this.level.shift.kind;
-      if (kind === 'pause') {
+      if (kind === 'weld') {
+        this.steelBlocks.add(key(row, col));
+        bonus = '焊接完成，虎哥撞不碎了';
+      } else if (kind === 'pause') {
         this.coffeeSkip = true;
         bonus = '午休铃响，猫咪暂停一步';
       } else if (kind === 'free') {
@@ -512,6 +516,10 @@ class GameEngine {
     leaders.forEach((cat) => this.actCat(cat, snapshot));
     tigers.forEach((cat) => this.actCat(cat, snapshot));
     rice.forEach((cat) => this.actRice(cat, snapshot));
+    if (this.boosts.size) {
+      // Resolve once after normal actions. Landing on another pad cannot chain.
+      [...leaders, ...tigers, ...rice].forEach(cat => this.applyBoost(cat));
+    }
     this.cats.forEach((cat) => {
       if (!cat.escaped) cat.lastPath = this.findExitPath(cat) || [];
     });
@@ -522,6 +530,19 @@ class GameEngine {
     this.resolveWorldEvent();
     this.refreshTelegraphs(false);
     this.refreshEventTelegraph();
+  }
+
+  applyBoost(cat) {
+    if (!this.movedThisTurn[cat.id] || cat.escaped || cat.charging || cat.sleeping) return;
+    if (!this.boosts.has(key(cat.row, cat.col))) return;
+    const steps = cat.type === 'black' ? 2 : 1;
+    for (let i = 0; i < steps; i += 1) {
+      const path = this.findExitPath(cat);
+      if (!path || path.length < 2 || !this.canEnter(cat, ...path[1])) break;
+      if (!i) this.pushEvent({ kind: 'boost', id: cat.id, at: [cat.row, cat.col] });
+      this.stepTo(cat, path[1][0], path[1][1], true, i, 'boost');
+      if (cat.escaped || this.portals[key(cat.row, cat.col)]) break;
+    }
   }
 
   clearTransient() {
@@ -946,6 +967,7 @@ class GameEngine {
 
   eventCopy(kind) {
     const map = {
+      supply: { telegraph: '下一回合：纸箱补给', bubble: '补给到达，纸箱 +1', resolve: '夜班补给送来一个纸箱' },
       boss: { telegraph: '下一回合：老板巡查', bubble: '老板来了！', resolve: '老板来了，猫咪先装忙一回合' },
       delivery: { telegraph: '下一回合：外卖到了', bubble: '谁点的小鱼干？', resolve: '外卖到了，贪吃猫会先闻过去' },
       printer: { telegraph: '下一回合：打印机故障', bubble: '又卡纸了！', resolve: '打印机卡住，这格暂时不能走' },
@@ -1036,7 +1058,10 @@ class GameEngine {
     const kind = this.eventKindAt(this.turn);
     const copy = this.eventCopy(kind);
     const planned = this.cellStillEmpty(this.pendingEventCell) ? this.pendingEventCell : this.findEmptyCell();
-    if (kind === 'boss') {
+    if (kind === 'supply') {
+      this.obstaclesLeft += 1;
+      this.eventNotice = copy.resolve;
+    } else if (kind === 'boss') {
       this.coffeeSkip = true;
       this.eventNotice = copy.resolve;
     } else if (kind === 'delivery' || kind === 'takeout') {

@@ -2,6 +2,24 @@ const Storage = require('./storage');
 
 const ITEMS = [
   {
+    key: 'boost',
+    title: '夜班加速带',
+    text: '停在紫色箭头上多走一格，黑闪多走两格。',
+    test: level => !!level.boosts,
+  },
+  {
+    key: 'weld',
+    title: '自动焊台',
+    text: '焊格能把普通箱变成加固箱，虎哥撞不碎。',
+    test: level => level.shift && level.shift.kind === 'weld',
+  },
+  {
+    key: 'supply',
+    title: '夜班补给',
+    text: '每四步有一次事件。补给会送来一个纸箱。',
+    test: level => level.chapter === 3 && level.events,
+  },
+  {
     key: 'coffee',
     title: '咖啡来了',
     text: '先点底部咖啡，再点空格。猫咪闻到后会停一回合。',

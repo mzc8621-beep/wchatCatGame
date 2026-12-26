@@ -1,4 +1,5 @@
 const BasePage = require('./base');
+const { chapterOf } = require('../data/chapters');
 const MatchSave = require('../core/match-save');
 const LEVELS = require('../data/levels');
 const { readProgress, currentLevelId, bestStarSum } = require('../core/progress');
@@ -652,7 +653,7 @@ class HomePage extends BasePage {
     this.drawPanel(ctx, { x, y: top, w, h, radius: h / 2, fill, border: '#FFE699' });
     const label = this.savedTurn ? '继续抓猫' : '开始抓猫';
     const sub = this.savedTurn ? `第 ${this.startId} 关 · 已走 ${this.savedTurn} 步`
-      : `${this.startId > 50 ? '大厂' : '办公室'} · 第 ${this.startId} 关`;
+      : `${chapterOf(this.startId).name} · 第 ${this.startId} 关`;
     const size = Math.floor(h * 0.39);
     this.drawText(ctx, label, cx, top + h * 0.36 + 2, { size, bold: true, color: '#A03B0F' });
     this.drawText(ctx, label, cx, top + h * 0.36, { size, bold: true, color: '#FFFFFF' });

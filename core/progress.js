@@ -6,6 +6,7 @@ const MAX_STARS = 3;
 function defaultProgress() {
   return {
     unlocked: 1,
+    medals: {},
     stars: {},
     cleared: {},
     bestMoves: {},
@@ -17,6 +18,7 @@ function readProgress() {
   const raw = Storage.get('progress', defaultProgress()) || defaultProgress();
   const progress = {
     unlocked: raw.unlocked || 1,
+    medals: raw.medals || {},
     stars: raw.stars || {},
     cleared: raw.cleared || {},
     bestMoves: raw.bestMoves || {},
@@ -28,6 +30,10 @@ function readProgress() {
       progress.cleared[level.id] = true;
     }
   });
+  // A previous release capped the unlock cursor at its final level.
+  while (progress.unlocked < LEVELS.length && progress.cleared[progress.unlocked]) {
+    progress.unlocked += 1;
+  }
   return progress;
 }
 
@@ -93,6 +99,10 @@ function recordWin(levelId, stars = 1, moves = 0) {
   progress.cleared[levelId] = true;
   progress.stars[levelId] = Math.max(starCount(progress, levelId), Math.max(0, stars));
   const used = Math.max(0, parseInt(moves, 10) || 0);
+  const level = LEVELS[levelId - 1];
+  if (level && level.medalMoves && used > 0 && used <= level.medalMoves && stars === MAX_STARS) {
+    progress.medals[levelId] = true;
+  }
   if (used > 0) {
     const prev = bestMovesOf(progress, levelId);
     progress.bestMoves[levelId] = prev ? Math.min(prev, used) : used;

@@ -55,6 +55,7 @@ class App {
   init() {
     this.canvas = wx.createCanvas();
     this.ctx = this.canvas.getContext('2d');
+    require('../utils/polyfill')(this.ctx);
     this.resizeCanvas();
     wx.onWindowResize(() => {
       this.resizeCanvas();
@@ -68,6 +69,7 @@ class App {
     bindInterrupts();
     if (wx.onHide) wx.onHide(() => {
       this.hidden = true;
+      this.syncLoop();
       if (this.currentPage && this.currentPage.persistMatch) {
         this.currentPage.persistMatch();
       }
@@ -76,6 +78,7 @@ class App {
     if (wx.onShow) {
       wx.onShow((res) => {
         this.hidden = false;
+        this.syncLoop();
         if (this.currentPage && this.currentPage.syncClock) this.currentPage.syncClock();
         resumeBgm();
         this.render();
@@ -253,17 +256,20 @@ class App {
       ? this.canvas.cancelAnimationFrame.bind(this.canvas)
       : cancelAnimationFrame;
 
-    if (this.rafId) {
+    if (this.rafId != null) {
       caf(this.rafId);
       this.rafId = null;
     }
-    if (this.currentPage && this.currentPage.needsAnimation) {
+    const page = this.currentPage;
+    if (!this.hidden && page && page.needsAnimation) {
       const tick = (time) => {
-        if (!this.currentPage || !this.currentPage.needsAnimation) {
+        if (this.hidden || page !== this.currentPage) return;
+        if (!page.needsAnimation) {
           this.rafId = null;
           return;
         }
-        if (this.currentPage.update) this.currentPage.update(time || Date.now());
+        if (page.update) page.update(time || Date.now());
+        if (page !== this.currentPage || this.hidden) return;
         this.render();
         this.rafId = raf(tick);
       };
