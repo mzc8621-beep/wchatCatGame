@@ -46,7 +46,7 @@ function cloneCat(cat) {
 }
 
 class GameEngine {
-  constructor(level) {
+  constructor(level, { simulate = false } = {}) {
     this.level = level;
     this.rows = level.rows;
     this.cols = level.cols;
@@ -56,6 +56,7 @@ class GameEngine {
     this.playerBlocks = new Set();
     this.steelBlocks = new Set();
     this.obstaclesLeft = level.obstacles;
+    this.spentTiles = new Set();
     this.turn = 0;
     this.status = 'playing';
     this.message = '';
@@ -90,7 +91,7 @@ class GameEngine {
       riceFollow: flags.riceFollow !== false,
       tigerSmash: flags.tigerSmash !== false,
     };
-    this.personality = new PersonalitySystem();
+    this.personality = new PersonalitySystem(!simulate);
     this.cats = level.cats.map((cat, index) => ({
       id: `${cat.type}_${index}`,
       type: cat.type,
@@ -292,6 +293,7 @@ class GameEngine {
   capture() {
     return {
       cats: this.cats.map(cloneCat),
+      spentTiles: [...this.spentTiles],
       playerBlocks: [...this.playerBlocks],
       steelBlocks: [...this.steelBlocks],
       obstaclesLeft: this.obstaclesLeft,
@@ -332,6 +334,7 @@ class GameEngine {
   restore(snapshot) {
     if (!snapshot) return false;
     this.cats = snapshot.cats.map(cloneCat);
+    this.spentTiles = new Set(snapshot.spentTiles || []);
     this.playerBlocks = new Set(snapshot.playerBlocks);
     this.steelBlocks = new Set(snapshot.steelBlocks || []);
     this.obstaclesLeft = snapshot.obstaclesLeft;
@@ -391,6 +394,11 @@ class GameEngine {
     return { ok: true, events: this.events.slice() };
   }
 
+  activeTiles() {
+    const shift = this.level.shift;
+    return shift ? shift.cells.filter(cell => !this.spentTiles.has(key(cell.row, cell.col))) : [];
+  }
+
   placeObstacle(row, col) {
     const check = this.canPlaceOn(row, col);
     if (!check.ok) return check;
@@ -399,7 +407,33 @@ class GameEngine {
     this.undoStack.push(this.capture());
     this.playerBlocks.add(key(row, col));
     this.obstaclesLeft -= 1;
-    return this.commitAction([row, col], 'box');
+    const tiles = this.activeTiles();
+    const tile = tiles.find(cell => cell.row === row && cell.col === col);
+    let bonus = '';
+    if (tile) {
+      this.spentTiles.add(key(row, col));
+      const kind = this.level.shift.kind;
+      if (kind === 'pause') {
+        this.coffeeSkip = true;
+        bonus = '午休铃响，猫咪暂停一步';
+      } else if (kind === 'free') {
+        this.obstaclesLeft += 1;
+        bonus = '快递签收，本次不耗箱';
+      } else if (kind === 'pair') {
+        const other = tiles.find(cell => cell !== tile);
+        if (other && this.canPlaceOn(other.row, other.col).ok) {
+          const id = key(other.row, other.col);
+          this.playerBlocks.add(id);
+          this.spentTiles.add(id);
+          bonus = '双格联动，一次放两箱';
+        } else {
+          bonus = '另一格被占，只放了一箱';
+        }
+      }
+    }
+    const result = this.commitAction([row, col], 'box');
+    if (bonus) result.bonus = bonus;
+    return result;
   }
 
   placeFish(row, col) {

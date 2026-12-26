@@ -7,7 +7,7 @@ const { readSettings, toggleSetting } = require('../core/settings');
 const { playSfx, playCatSfx, playOffice, stopOffice, syncFromSettings } = require('../core/audio');
 const { KIT_ASSET_PATHS } = require('../data/kit-assets');
 const { readDaily } = require('../core/progress');
-const { todayKey } = require('../data/daily');
+const { todayKey, shiftFor } = require('../data/daily');
 const { ensurePacks } = require('../core/packs');
 const { readCoins } = require('../core/wallet');
 const { previewToday, claimToday, canCheckinToday, REWARDS } = require('../core/checkin');
@@ -1160,7 +1160,7 @@ class HomePage extends BasePage {
     const dateText = `${key.slice(4, 6)}月${key.slice(6)}日`;
     const progress = daily.key === key && daily.cleared
       ? `最佳 ${daily.bestMoves} 步`
-      : '今日未完成';
+      : shiftFor(key).name;
     this.drawText(ctx, dateText, node.x + node.w / 2, node.y + node.h * 0.68, {
       size: Math.max(11, Math.floor(node.w * 0.15)),
       bold: true,

@@ -4,7 +4,7 @@ const LEGACY_KEY = 'matchSave';
 const MODES = ['campaign', 'daily', 'challenge'];
 
 function matchId(mode, level, seed) {
-  if (mode === 'daily') return `daily:${(level && level.dailyKey) || seed || ''}`;
+  if (mode === 'daily') return `daily:v2:${(level && level.dailyKey) || seed || ''}`;
   if (mode === 'challenge') return `challenge:${(level && level.id) || 0}`;
   return `campaign:${(level && level.id) || 0}`;
 }

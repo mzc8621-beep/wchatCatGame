@@ -73,7 +73,7 @@ function buildEventPlan(key) {
 }
 
 function catsFarEnough(level) {
-  const engine = new GameEngine({ ...level, events: false });
+  const engine = new GameEngine({ ...level, events: false }, { simulate: true });
   return engine.cats.every((cat) => {
     const path = engine.findExitPath(cat);
     return path && path.length - 1 >= 3;
@@ -156,6 +156,37 @@ function generateDailyCandidate(key, date, attempt) {
   };
 }
 
+const SHIFTS = [
+  { kind: 'pause', mark: '停', name: '午休铃', tip: '停格放普通箱，所有猫暂停一步' },
+  { kind: 'free', mark: '赠', name: '快递日', tip: '赠格放普通箱，不消耗纸箱' },
+  { kind: 'pair', mark: '双', name: '双人组', tip: '双格放普通箱，另一格空着就送一箱' },
+];
+
+function shiftFor(key) {
+  const date = dateFromKey(key);
+  const day = Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) / 86400000;
+  return SHIFTS[day % SHIFTS.length];
+}
+
+// Prefer a crossing on each cat's route, then fill from the remaining legal squares.
+function addShift(level) {
+  const engine = new GameEngine(level, { simulate: true });
+  const cells = [];
+  function offer(row, col) {
+    if (cells.length >= 2 || !engine.canPlaceOn(row, col).ok) return;
+    if (!cells.some(cell => cell.row === row && cell.col === col)) cells.push({ row, col });
+  }
+  engine.cats.forEach(cat => {
+    const path = engine.findExitPath(cat);
+    if (path && path.length > 2) offer(...path[Math.floor(path.length / 2)]);
+  });
+  for (let r = 0; r < level.rows && cells.length < 2; r += 1) {
+    for (let c = 0; c < level.cols && cells.length < 2; c += 1) offer(r, c);
+  }
+  level.shift = { ...shiftFor(level.dailyKey), cells };
+  return level;
+}
+
 function buildDailyLevel(date = new Date()) {
   const key = typeof date === 'string' ? date : todayKey(date);
   if (typeof date === 'string') date = dateFromKey(date);
@@ -164,23 +195,25 @@ function buildDailyLevel(date = new Date()) {
   for (let attempt = 0; attempt < 18; attempt += 1) {
     const level = generateDailyCandidate(key, date, attempt);
     if (!catsFarEnough(level)) continue;
-    const solved = solveLevel(level, { cap: 8000, rankedCap: 2500 });
-    if (solved.status === 'won') {
-      level.star3 = Math.max(2, solved.leftover || 2);
+    addShift(level);
+    const solved = solveLevel(level, { cap: 12, rankedCap: 16 });
+    if (solved.status === 'won' && solved.leftover >= 2) {
+      level.star3 = solved.leftover;
       level.star2 = Math.max(1, level.star3 - 1);
       return level;
     }
   }
-  const fallback = fallbackDaily(key, weekName);
+  const fallback = addShift(fallbackDaily(key, weekName));
   const checked = solveLevel(fallback, { cap: 8000, rankedCap: 2500 });
   if (checked.status === 'won') {
-    fallback.star3 = Math.max(2, checked.leftover || 2);
+    fallback.star3 = checked.leftover;
     fallback.star2 = Math.max(1, fallback.star3 - 1);
   }
   return fallback;
 }
 
 module.exports = {
+  shiftFor,
   todayKey,
   dateFromKey,
   weekdayName,

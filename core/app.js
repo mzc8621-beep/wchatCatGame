@@ -188,6 +188,10 @@ class App {
       }
     });
 
+    if (wx.onTouchCancel) wx.onTouchCancel(() => {
+      if (this.currentPage && this.currentPage.onTouchCancel) this.currentPage.onTouchCancel();
+    });
+
     wx.onTouchEnd((event) => {
       if (this.currentPage && this.currentPage.onTouchEnd) {
         this.currentPage.onTouchEnd(event);

@@ -5,16 +5,14 @@ const { EXTRA_ASSET_PATHS, formatClock } = require('../data/extra-assets');
 const { KIT_ASSET_PATHS } = require('../data/kit-assets');
 const { resolveSrc } = require('../core/assets');
 const { readDaily } = require('../core/progress');
-const { todayKey, weekdayName } = require('../data/daily');
-const { taskList, canClaim, claimReward, REWARD } = require('../core/tasks');
+const { todayKey, weekdayName, shiftFor } = require('../data/daily');
+const { taskList, readTasks, canClaim, claimReward, REWARD } = require('../core/tasks');
 const { playSfx, playBgm, stopOffice } = require('../core/audio');
 
 class DailyPage extends BasePage {
   constructor(app, query) {
     super(app, query);
     this.alive = true;
-    this.ready = false;
-    this.notice = '';
     this.images = {};
   }
 
@@ -24,7 +22,7 @@ class DailyPage extends BasePage {
     stopOffice();
     playBgm('daily');
     ensurePacks(['kit', 'extra', 'audio']).then(() => loadImages({
-      daily_detail: EXTRA_ASSET_PATHS.daily_detail,
+      escape: EXTRA_ASSET_PATHS.escape,
       star: KIT_ASSET_PATHS.star,
       empty: KIT_ASSET_PATHS.empty,
       task_icon_clear: EXTRA_ASSET_PATHS.task_icon_clear,
@@ -34,13 +32,16 @@ class DailyPage extends BasePage {
     })).then((images) => {
       if (!this.alive) return;
       this.images = images;
-      this.ready = true;
       this.app.render();
     }).catch(() => {
       if (!this.alive) return;
-      this.notice = '每日素材加载失败';
+      this.images = {};
       this.app.render();
     });
+  }
+
+  onUnload() {
+    this.alive = false;
   }
 
   onResize() {
@@ -48,20 +49,6 @@ class DailyPage extends BasePage {
       w: this.app.systemInfo.windowWidth,
       h: this.app.systemInfo.windowHeight,
     };
-  }
-
-  panelRect() {
-    const { w, h } = this.layout;
-    const image = this.images.daily_detail;
-    const ratio = image ? image.height / image.width : 1021 / 967;
-    const maxW = Math.min(w * 0.86, 340);
-    let pw = maxW;
-    let ph = pw * ratio;
-    if (ph > h * 0.42) {
-      ph = h * 0.42;
-      pw = ph / ratio;
-    }
-    return { x: (w - pw) / 2, y: 56, w: pw, h: ph };
   }
 
   onTouchEnd(event) {
@@ -90,7 +77,6 @@ class DailyPage extends BasePage {
     }
     if (this.claimBtn && x >= this.claimBtn.x && x <= this.claimBtn.x + this.claimBtn.w && y >= this.claimBtn.y && y <= this.claimBtn.y + this.claimBtn.h) {
       const result = claimReward();
-      this.notice = result.ok ? `已领取 ${result.coins} 金币` : '三项都完成后可领';
       playSfx(result.ok ? 'task_reward' : 'click');
       this.app.render();
     }
@@ -98,80 +84,103 @@ class DailyPage extends BasePage {
 
   render(ctx) {
     const { w, h } = this.layout;
-    ctx.fillStyle = '#F6E7D4';
-    ctx.fillRect(0, 0, w, h);
-    this.backBtn = { x: 16, y: 18, w: 64, h: 32 };
-    this.drawText(ctx, '返回', 48, 34, { size: 14, bold: true });
-    this.drawText(ctx, '每日挑战', w / 2, 36, { size: 22, bold: true });
-
-    if (!this.ready) {
-      this.drawText(ctx, this.notice || '正在整理工牌...', w / 2, h / 2, { size: 16, bold: true });
-      return;
-    }
-
-    const panel = this.panelRect();
-    if (this.images.daily_detail) ctx.drawImage(this.images.daily_detail, panel.x, panel.y, panel.w, panel.h);
+    const safe = this.app.systemInfo.safeArea || {};
+    const top = (safe.top || 0) + 48;
+    const bottom = Math.min(h, safe.bottom || h) - 12;
+    const width = Math.min(430, w - 28);
+    const x = (w - width) / 2;
+    const mid = w / 2;
+    const available = bottom - top;
+    const scale = Math.min(1.18, available / 600);
+    const banner = Math.min(width * 0.32, available - 440 * scale);
+    const gap = (available - banner - 440 * scale) / 4;
     const key = todayKey();
+    const shift = shiftFor(key);
     const daily = readDaily();
     const cleared = daily.key === key && daily.cleared;
-    this.drawText(ctx, `${key.slice(4, 6)}月${key.slice(6)}日 · ${weekdayName(key)}`, w / 2, panel.y + panel.h * 0.42, {
-      size: 15,
-      bold: true,
-    });
-    this.drawText(ctx, '今日全员同一张图，可重复挑战刷成绩', w / 2, panel.y + panel.h * 0.52, {
-      size: 12,
-      color: '#8B6A5E',
-    });
-    this.drawText(ctx, '今日固定发小鱼干和咖啡，有虎哥再加加固箱', w / 2, panel.y + panel.h * 0.59, {
-      size: 12,
-      color: '#8B6A5E',
-    });
-    this.drawText(ctx, cleared ? `最佳 ${daily.bestMoves || 0} 步 · ${formatClock(daily.bestMs)}` : '今日尚未通关', w / 2, panel.y + panel.h * 0.68, {
-      size: 13,
-      bold: true,
-    });
-    const stars = cleared ? daily.stars || 0 : 0;
+    const tasks = taskList();
+    const done = tasks.filter(task => task.done).length;
+    const claimed = readTasks().claimed;
+    const ink = '#543327';
+    const muted = '#805E4C';
+    const mint = '#156855';
+    const text = (label, cx, cy, size, color = ink, align = 'center', bold = true) =>
+      this.drawText(ctx, label, cx, cy, { size, color, align, bold });
+    const rect = (left, y, rw, rh, radius, fill) => {
+      ctx.beginPath();
+      ctx.roundRect(left, y, rw, rh, radius);
+      ctx.fillStyle = fill;
+      ctx.fill();
+    };
+    const button = (left, y, bw, bh, label, primary = false) => {
+      rect(left, y + 3, bw, bh, bh / 2, primary ? '#BB4E29' : '#E7C6A3');
+      rect(left, y, bw, bh, bh / 2, primary ? '#FF994D' : '#FFFDF6');
+      text(label, left + bw / 2, y + bh / 2, primary ? 18 : 14, primary ? '#55240F' : ink);
+      return { x: left, y, w: bw, h: bh };
+    };
+
+    this.drawBackground(ctx, w, h);
+    this.backBtn = { x, y: top - 46, w: 64, h: 44 };
+    text('‹ 返回', x + 28, top - 24, 15);
+    text('每日挑战', mid, top - 24, 19);
+
+    // Keep the illustration optional so a missing pack never blocks play.
+    const infoH = 124 * scale;
+    rect(x, top + 4, width, banner + infoH, 20, '#E8CCAE');
+    rect(x, top, width, banner + infoH, 20, '#FFFEF9');
+    ctx.save();
+    ctx.clip();
+    const art = this.images.escape;
+    if (art) {
+      const ratio = Math.max(width / art.width, banner / art.height);
+      ctx.beginPath();
+      ctx.rect(x, top, width, banner);
+      ctx.clip();
+      ctx.drawImage(art, mid - art.width * ratio / 2, top + (banner - art.height * ratio) / 2,
+        art.width * ratio, art.height * ratio);
+    } else {
+      rect(x, top, width, banner, 0, '#FFE1AC');
+      text(shift.name, mid, top + banner / 2, 22);
+    }
+    ctx.restore();
+
+    let y = top + banner;
+    text(weekdayName(key), x + 16, y + 23 * scale, 19, ink, 'left');
+    text(key.slice(4, 6) + ' 月 ' + key.slice(6) + ' 日', x + width - 16, y + 23 * scale, 13, muted, 'right');
+    rect(x + 12, y + 43 * scale, width - 24, 35 * scale, 10, '#DDF5E9');
+    text(shift.tip, mid, y + 61 * scale, w < 350 ? 12 : 14, mint);
+    text(cleared ? '最佳 ' + daily.bestMoves + ' 步 · ' + formatClock(daily.bestMs) : '全员同图 · 可反复挑战',
+      x + 16, y + 101 * scale, 13, muted, 'left');
     for (let i = 0; i < 3; i += 1) {
-      const icon = i < stars ? this.images.star : this.images.empty;
-      if (icon) ctx.drawImage(icon, w / 2 - 36 + i * 26, panel.y + panel.h * 0.74, 22, 22);
+      const star = this.images[cleared && i < daily.stars ? 'star' : 'empty'];
+      if (star) ctx.drawImage(star, x + width - 87 + 24 * i, y + 101 * scale - 10, 21, 21);
     }
 
-    this.startBtn = { x: 18, y: panel.y + panel.h + 12, w: (w - 48) / 2, h: 40 };
-    this.shareBtn = { x: w / 2 + 6, y: this.startBtn.y, w: (w - 48) / 2, h: 40 };
-    this.drawButton(ctx, { ...this.startBtn, text: cleared ? '再挑战' : '开始挑战', fontSize: 15 });
-    this.drawButton(ctx, { ...this.shareBtn, text: '发给好友', variant: 'secondary', fontSize: 15 });
-    this.friendBtn = { x: w / 2 - 90, y: this.startBtn.y + 44, w: 180, h: 26 };
-    this.drawButton(ctx, { ...this.friendBtn, text: '好友挑战', variant: 'secondary', fontSize: 12 });
+    y += infoH + gap;
+    this.startBtn = button(x, y, width, 50 * scale, cleared ? '再挑战一次' : '开始挑战', true);
+    y += 50 * scale + gap;
+    const half = (width - 10) / 2;
+    this.friendBtn = button(x, y, half, 44 * scale, '好友挑战');
+    this.shareBtn = button(mid + 5, y, half, 44 * scale, '发给好友');
+    y += 44 * scale + gap;
 
-    const tasks = taskList();
-    const top = this.friendBtn.y + 32;
-    this.drawText(ctx, '今日任务', 28, top, { size: 16, bold: true, align: 'left' });
+    rect(x, y, width, 222 * scale, 20, '#FFFEF9');
+    text('今日任务', x + 16, y + 23 * scale, 17, ink, 'left');
+    text(done + ' / 3', x + width - 18, y + 23 * scale, 15, mint, 'right');
     tasks.forEach((task, index) => {
-      const y = top + 16 + index * 44;
-      ctx.fillStyle = '#FFF8EE';
-      ctx.beginPath();
-      ctx.roundRect(18, y, w - 36, 40, 12);
-      ctx.fill();
+      const cy = y + (62 + index * 39) * scale;
       const icon = this.images[task.icon];
-      if (icon) ctx.drawImage(icon, 28, y + 4, 32, 32);
-      this.drawText(ctx, task.name, 70, y + 15, { size: 14, bold: true, align: 'left' });
-      this.drawText(ctx, task.done ? '已完成' : `${task.progress}/${task.need}`, 70, y + 30, {
-        size: 11,
-        color: task.done ? '#3E8B57' : '#8B6A5E',
-        align: 'left',
-      });
+      if (icon) ctx.drawImage(icon, x + 14, cy - 15, 30, 30);
+      text(index === 1 ? '主线拿到 1 次三星' : task.name, x + 52, cy, 14, ink, 'left', false);
+      text(task.done ? '✓ 已完成' : '待完成', x + width - 18, cy, 12, task.done ? mint : muted, 'right');
     });
-
-    const chestY = top + 16 + tasks.length * 44 + 4;
-    if (this.images.task_chest) ctx.drawImage(this.images.task_chest, w / 2 - 28, chestY, 56, 56);
-    this.claimBtn = { x: w / 2 - 80, y: chestY + 60, w: 160, h: 36 };
-    this.drawButton(ctx, {
-      ...this.claimBtn,
-      text: canClaim() ? `领取 ${REWARD} 金币` : '完成三项领取',
-      disabled: !canClaim(),
-      fontSize: 13,
-    });
-    if (this.notice) this.drawText(ctx, this.notice, w / 2, h - 24, { size: 12, color: '#C45A2A' });
+    const claimY = y + 167 * scale;
+    const active = canClaim();
+    rect(x + 10, claimY, width - 20, 45 * scale, 14, active ? '#A4EFCC' : '#FFEDD1');
+    if (this.images.task_chest) ctx.drawImage(this.images.task_chest, x + 18, claimY + 22 * scale - 18, 36, 36);
+    const reward = claimed ? '已领取 ' + REWARD + ' 金币' : (active ? '领取 ' : '完成三项可领 ') + REWARD + ' 金币';
+    text(reward, mid + 10, claimY + 23 * scale, 14, active ? mint : ink);
+    this.claimBtn = active ? { x: x + 10, y: claimY, w: width - 20, h: 45 * scale } : null;
   }
 
   sharePayload() {
@@ -179,7 +188,7 @@ class DailyPage extends BasePage {
     const key = todayKey();
     const moves = daily.key === key && daily.cleared ? daily.bestMoves : 0;
     return {
-      title: moves ? `今日挑战我用了 ${moves} 步，你行吗？` : '今日挑战同一张图，你能拦住这些猫吗？',
+      title: moves ? `${shiftFor(key).name}我用了 ${moves} 步，你行吗？` : `今日${shiftFor(key).name}，你能拦住这些猫吗？`,
       query: `seed=${key}`,
       imageUrl: resolveSrc(KIT_ASSET_PATHS.share),
     };

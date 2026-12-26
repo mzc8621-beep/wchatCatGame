@@ -5,7 +5,8 @@
   "description": "《别让猫猫下班》微信小游戏首版 MVP",
   "scripts": {
     "check": "node scripts/check.js",
-    "test": "node scripts/test_engine.js",
+    "test": "node scripts/test_engine.js && node scripts/test_match_layout.js && node scripts/test_daily_shift.js",
+    "audit:daily": "node scripts/test_daily_shift.js 90",
     "audit": "node scripts/audit_levels.js"
   },
   "devDependencies": {}

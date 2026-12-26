@@ -20,7 +20,7 @@ const {
   BREATH_FRAME_MS,
   FOOT_ANCHOR,
 } = require('../data/cat-assets');
-const { calcStars } = require('../core/stars');
+const { calcStars, defaultStarCuts } = require('../core/stars');
 const { buildDailyLevel } = require('../data/daily');
 const { shouldShow, markDone, stepsOf, currentStep } = require('../core/tutorial');
 const { pendingBriefing, markBriefing } = require('../core/briefing');
@@ -30,7 +30,7 @@ const { hasMercyBox, consumeMercyBox, startNotice } = require('../core/easter');
 const { playBgm, playSfx, playCatSfx, stopOffice } = require('../core/audio');
 const { readSettings } = require('../core/settings');
 const { ensurePacks } = require('../core/packs');
-const { EXTRA_ASSET_PATHS, drawTallCover } = require('../data/extra-assets');
+const { EXTRA_ASSET_PATHS } = require('../data/extra-assets');
 
 const SPRINT_CELL_MS = 152;
 const BLINK_MS = 95;
@@ -163,7 +163,7 @@ class GamePage extends BasePage {
           this.notice = startNotice();
         }
       } else {
-        this.notice = startNotice();
+        this.notice = this.level.shift ? this.level.shift.tip : startNotice();
         this.freeHint = 1;
       }
       this.playMs = 0;
@@ -810,20 +810,10 @@ class GamePage extends BasePage {
       this.app.render();
       return;
     }
-    if (step && step.require === 'waitBolt') {
-      this.notice = '先等到黑闪亮起闪电';
-      this.app.render();
-      return;
-    }
-
     const beforeBlocks = new Set(this.engine.playerBlocks);
     const poolBefore = this.pool ? { ...this.pool } : null;
-    let result;
-    if (this.selectedTool === 'fish') result = this.engine.placeFish(row, col);
-    else if (this.selectedTool === 'coffee') result = this.engine.placeCoffee(row, col);
-    else if (this.selectedTool === 'steel') result = this.engine.placeSteel(row, col);
-    else result = this.engine.placeObstacle(row, col);
-    this.notice = result.ok ? '' : result.reason;
+    const result = this.applyTool(this.engine, row, col);
+    this.notice = result.ok ? (result.bonus || '') : result.reason;
     if (result.ok) {
       this.lastSpend = '';
       if (this.selectedTool === 'fish' || this.selectedTool === 'coffee' || this.selectedTool === 'steel') {
@@ -838,6 +828,7 @@ class GamePage extends BasePage {
       this.idleSpoken = false;
       if (step && step.require === 'place' && this.selectedTool === 'box') this.advanceTutorialStep();
       if (step && step.require === 'placeFish' && this.selectedTool === 'fish') this.advanceTutorialStep();
+      if (result.bonus) this.engine.playerBlocks.forEach(id => beforeBlocks.add(id));
       this.displayBlocks = beforeBlocks;
       if (this.selectedTool === 'box' || this.selectedTool === 'steel') this.displayBlocks.add(`${row},${col}`);
       if (this.selectedTool === 'fish') this.displayFish = { row, col };
@@ -975,26 +966,72 @@ class GamePage extends BasePage {
     return cellFromPoint(this.layout, touch.clientX, touch.clientY, this.level.rows, this.level.cols);
   }
 
-  onTouchStart(event) {
-    if (this.paused || this.briefing || this.stillShow || !this.ready) return;
-    const touch = event.changedTouches && event.changedTouches[0];
-    this.hoverCell = this.cellFromTouch(touch);
-    if (this.hoverCell) this.app.render();
+  previewCell(cell) {
+    this.hoverCell = cell;
+    this.forecast = null;
+    if (!cell) return;
+    const copy = new GameEngine(this.level, { simulate: true });
+    copy.restore(this.engine.capture());
+    const result = this.applyTool(copy, cell.row, cell.col);
+    let text = result.reason;
+    if (result.ok) {
+      const moved = copy.cats.filter((cat, i) =>
+        cat.row !== this.engine.cats[i].row || cat.col !== this.engine.cats[i].col);
+      if (copy.status === 'won') text = '这一步能围住所有猫！';
+      else if (copy.status === 'lost') text = copy.cats.some(cat => cat.escaped)
+        ? '有猫会逃走，滑出棋盘取消' : '纸箱会耗尽，滑出棋盘取消';
+      else text = result.bonus || (moved.length ? '圆圈是猫的落点，滑出棋盘取消' : '猫咪原地不动，滑出棋盘取消');
+      const linked = result.bonus && this.level.shift.kind === 'pair'
+        ? this.engine.activeTiles().find(other => (other.row !== cell.row || other.col !== cell.col)
+          && copy.playerBlocks.has(`${other.row},${other.col}`))
+        : null;
+      this.forecast = { text, moved, linked, status: copy.status };
+    } else {
+      this.forecast = { text, moved: [], status: 'invalid' };
+    }
   }
 
-  onTouchMove(event) {
-    const touch = event.changedTouches && event.changedTouches[0];
-    const next = this.cellFromTouch(touch);
-    const prev = this.hoverCell;
-    this.hoverCell = next;
-    if ((prev && next && (prev.row !== next.row || prev.col !== next.col)) || (!!prev !== !!next)) {
+  applyTool(engine, row, col) {
+    if (this.selectedTool === 'fish') return engine.placeFish(row, col);
+    if (this.selectedTool === 'coffee') return engine.placeCoffee(row, col);
+    if (this.selectedTool === 'steel') return engine.placeSteel(row, col);
+    return engine.placeObstacle(row, col);
+  }
+
+  onTouchStart(event) {
+    if (this.paused || this.briefing || this.stillShow || this.animating || !this.ready) return;
+    const cell = this.cellFromTouch(event.changedTouches && event.changedTouches[0]);
+    this.draggingBoard = !!cell;
+    if (cell) {
+      this.previewCell(cell);
       this.app.render();
     }
   }
 
+  onTouchMove(event) {
+    if (!this.draggingBoard) return;
+    const next = this.cellFromTouch(event.changedTouches && event.changedTouches[0]);
+    const prev = this.hoverCell;
+    if ((prev && next && (prev.row !== next.row || prev.col !== next.col)) || (!!prev !== !!next)) {
+      this.previewCell(next);
+      this.app.render();
+    }
+  }
+
+  onTouchCancel() {
+    this.draggingBoard = false;
+    this.previewCell(null);
+    this.app.render();
+  }
+
   onTouchEnd(event) {
     const touch = event.changedTouches && event.changedTouches[0];
-    this.hoverCell = null;
+    if (this.draggingBoard && !this.cellFromTouch(touch)) {
+      this.onTouchCancel();
+      return;
+    }
+    this.draggingBoard = false;
+    this.previewCell(null);
     if (!touch || !this.ready) return;
     const x = touch.clientX;
     const y = touch.clientY;
@@ -1093,7 +1130,7 @@ class GamePage extends BasePage {
 
   selectTool(id) {
     if (id === 'fish' && this.engine.fishCount <= 0) {
-      this.notice = this.level.id < 4 ? '第 4 关解锁小鱼干' : '小鱼干用完了';
+      this.notice = this.level.id < 4 && this.mode === 'campaign' ? '第 4 关解锁小鱼干' : '小鱼干用完了';
       this.app.render();
       return;
     }
@@ -1250,10 +1287,12 @@ class GamePage extends BasePage {
   render(ctx) {
     const layout = this.layout || this.computeLayout();
     const { w, h } = layout;
-    if (this.level && this.level.chapter === 2) {
-      drawTallCover(ctx, this.images.ch2_game, w, h, '#CDEAF6');
-    } else if (this.images.match_desk) {
-      drawTallCover(ctx, this.images.match_desk, w, h, '#E7B57A');
+    const desk = this.level && this.level.chapter === 2 ? this.images.ch2_game : this.images.match_desk;
+    if (desk) {
+      const ratio = Math.max(w / desk.width, h / desk.height);
+      const dw = desk.width * ratio;
+      const dh = desk.height * ratio;
+      ctx.drawImage(desk, (w - dw) / 2, (h - dh) / 2, dw, dh);
     } else {
       this.drawBackground(ctx, w, h);
     }
@@ -1270,6 +1309,7 @@ class GamePage extends BasePage {
     this.drawHud(ctx);
     if (this.skillCardVisible()) this.drawSkillCard(ctx);
     this.drawBoard(ctx);
+    this.drawTurnStats(ctx);
     this.drawHintBar(ctx);
     this.drawTray(ctx);
     if (this.guideFinger) this.drawFinger(ctx);
@@ -1495,6 +1535,7 @@ class GamePage extends BasePage {
   }
 
   hintContent() {
+    if (this.forecast) return { text: this.forecast.text, icon: this.images.tool };
     if (this.notice) {
       return { text: this.notice, icon: this.hintIconForNotice() };
     }
@@ -1527,7 +1568,8 @@ class GamePage extends BasePage {
     if (this.hintCell && Date.now() < this.hintUntil) {
       return { text: '试试发光的格子', icon: this.images.hint_tool };
     }
-    return { text: '先放纸箱，再看猫咪怎么走', icon: this.images.tool };
+    if (this.engine.activeTiles().length) return { text: this.level.shift.tip, icon: this.images.tool };
+    return { text: '按住预判猫咪落点，松手放箱', icon: this.images.tool };
   }
 
   hintIconForNotice() {
@@ -1742,6 +1784,28 @@ class GamePage extends BasePage {
     return chapterTitle;
   }
 
+  drawTurnStats(ctx) {
+    const { w, boardFrame, hintBar } = this.layout;
+    const base = boardFrame.y + boardFrame.h;
+    const space = hintBar.y - base;
+    if (space < 46) return;
+    const cy = base + space / 2;
+    const target = this.level.star3 != null ? this.level.star3 : defaultStarCuts(this.level).star3;
+    const labels = [
+      `已走 ${this.engine.turn} 步`,
+      `三星留 ${target} 箱`,
+      this.engine.eventsOn ? `${4 - this.engine.turn % 4} 步后有事件` : `剩余 ${this.engine.obstaclesLeft} 箱`,
+    ];
+    const width = Math.min(324, w - 46);
+    this.drawCreamCard(ctx, { x: (w - width) / 2, y: cy - 16, w: width, h: 32 }, 16);
+    labels.forEach((label, i) => {
+      this.drawText(ctx, label, w / 2 + (i - 1) * width / 3, cy, {
+        size: w < 360 ? 11 : 13, bold: true,
+        color: i === 1 ? (this.engine.obstaclesLeft >= target ? '#11634E' : '#AE4026') : '#603D32',
+      });
+    });
+  }
+
   drawHud(ctx) {
     const { pause, restart, title } = this.layout;
     this.drawContain(ctx, this.images.pause, pause);
@@ -1868,6 +1932,21 @@ class GamePage extends BasePage {
       const cy = boardY + mover.row * cell + cell / 2;
       this.drawCentered(ctx, this.images.mover_desk || this.images.cabinet, cx, cy, cell * 0.9);
     });
+    this.engine.activeTiles().forEach(({ row, col }) => {
+      if (!this.engine.canPlaceOn(row, col).ok) return;
+      const cx = boardX + (col + 0.5) * cell;
+      const cy = boardY + (row + 0.5) * cell;
+      ctx.save();
+      ctx.beginPath();
+      ctx.roundRect(cx - cell * 0.32, cy - cell * 0.32, cell * 0.64, cell * 0.64, cell * 0.19);
+      ctx.fillStyle = '#197864';
+      ctx.fill();
+      ctx.strokeStyle = '#CDFFE7';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      this.drawText(ctx, this.level.shift.mark, cx, cy, { size: cell * 0.34, bold: true, color: '#FFFFFF' });
+      ctx.restore();
+    });
     if (this.engine.pendingEventCell) {
       ctx.save();
       ctx.fillStyle = 'rgba(255, 196, 72, 0.28)';
@@ -1965,13 +2044,22 @@ class GamePage extends BasePage {
   }
 
   drawHoverCell(ctx, row, col, boardX, boardY, cell) {
-    const check = this.selectedTool === 'box'
-      ? this.engine.canPlaceOn(row, col)
-      : this.engine.canPlaceOn(row, col);
+    const valid = this.forecast && this.forecast.status !== 'invalid';
+    const danger = !valid || this.forecast.status === 'lost';
     ctx.save();
-    ctx.fillStyle = check.ok ? 'rgba(255, 196, 72, 0.38)' : 'rgba(196, 90, 42, 0.32)';
+    if (this.forecast) this.forecast.moved.forEach(cat => {
+      ctx.beginPath();
+      ctx.arc(boardX + (cat.col + 0.5) * cell, boardY + (cat.row + 0.5) * cell, cell * 0.29, 0, Math.PI * 2);
+      ctx.strokeStyle = '#FFFFFF';
+      ctx.lineWidth = 6;
+      ctx.stroke();
+      ctx.strokeStyle = cat.escaped ? '#CF4129' : '#137F76';
+      ctx.lineWidth = 3;
+      ctx.stroke();
+    });
+    ctx.fillStyle = !danger ? 'rgba(255, 196, 72, 0.38)' : 'rgba(196, 90, 42, 0.32)';
     ctx.fillRect(boardX + col * cell + 2, boardY + row * cell + 2, cell - 4, cell - 4);
-    if (!check.ok) {
+    if (!valid) {
       this.drawText(ctx, '×', boardX + col * cell + cell / 2, boardY + row * cell + cell / 2, {
         size: Math.max(14, Math.floor(cell * 0.36)),
         bold: true,
@@ -1981,6 +2069,10 @@ class GamePage extends BasePage {
       ctx.globalAlpha = 0.55;
       const preview = this.selectedTool === 'steel' ? (this.images.steel_box || this.images.box) : this.images.box;
       this.drawCentered(ctx, preview, boardX + col * cell + cell / 2, boardY + row * cell + cell / 2, cell * 0.72);
+      const linked = this.forecast.linked;
+      if (linked) {
+        this.drawCentered(ctx, preview, boardX + (linked.col + 0.5) * cell, boardY + (linked.row + 0.5) * cell, cell * 0.72);
+      }
     }
     ctx.restore();
   }
