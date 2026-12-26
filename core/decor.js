@@ -1,4 +1,5 @@
 const Storage = require('./storage');
+const { readWallet } = require('./wallet');
 const { HOME_FURNITURE } = require('../data/home-layout');
 
 const STYLES = ['wood', 'night', 'plant'];
@@ -18,7 +19,19 @@ function defaultSlots(style = 'wood') {
 }
 
 function readDecor() {
-  const raw = Storage.get('decor', null) || {};
+  return fromWallet(readWallet()) || normalize({});
+}
+
+function fromWallet(wallet) {
+  if (!wallet) return null;
+  try {
+    return normalize(wallet.decor || Storage.read('decor', {}));
+  } catch (_) {
+    return null;
+  }
+}
+
+function normalize(raw) {
   const owned = Array.isArray(raw.owned) && raw.owned.length ? raw.owned.slice() : ['wood'];
   if (owned.indexOf('wood') < 0) owned.unshift('wood');
   const current = owned.indexOf(raw.current) >= 0 ? raw.current : 'wood';
@@ -33,8 +46,25 @@ function readDecor() {
 }
 
 function saveDecor(data) {
-  Storage.set('decor', data);
-  return data;
+  const wallet = readWallet();
+  return wallet && Storage.set('wallet', { ...wallet, decor: data }) ? data : null;
+}
+
+// Commit ownership, equipment and payment together, including single-piece previews.
+function purchaseTheme(id, slot) {
+  const theme = THEMES.find(item => item.id === id);
+  if (!theme || (slot && !SLOTS.includes(slot))) return false;
+  const wallet = readWallet();
+  if (!wallet || wallet.coins < theme.price) return false;
+  const decor = fromWallet(wallet);
+  if (!decor || decor.owned.includes(id)) return false;
+  decor.owned.push(id);
+  if (slot) decor.slots[slot] = id;
+  else {
+    decor.current = id;
+    decor.slots = defaultSlots(id);
+  }
+  return Storage.set('wallet', { ...wallet, coins: wallet.coins - theme.price, decor });
 }
 
 function currentTheme() {
@@ -51,16 +81,16 @@ function unlockTheme(id) {
 }
 
 function useTheme(id) {
-  const data = readDecor();
-  if (data.owned.indexOf(id) < 0) return data;
+  const data = fromWallet(readWallet());
+  if (!data || !data.owned.includes(id)) return null;
   data.current = id;
   data.slots = defaultSlots(id);
   return saveDecor(data);
 }
 
 function setSlot(slot, style) {
-  const data = readDecor();
-  if (SLOTS.indexOf(slot) < 0 || data.owned.indexOf(style) < 0) return data;
+  const data = fromWallet(readWallet());
+  if (!data || !SLOTS.includes(slot) || !data.owned.includes(style)) return null;
   data.slots[slot] = style;
   return saveDecor(data);
 }
@@ -111,6 +141,7 @@ module.exports = {
   SLOTS,
   readDecor,
   currentTheme,
+  purchaseTheme,
   unlockTheme,
   useTheme,
   setSlot,

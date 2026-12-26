@@ -1,0 +1,221 @@
+// Orthographic projection. X and Z run along the walls, Y is height.
+// Draw opaque surfaces from the back corner towards the viewer.
+const palettes = {
+  wood: { wall: '#ffebca', side: '#ffd8a7', floor: '#edb578', edge: '#bf7044', timber: '#ba643a', top: '#ffbd6f', fabric: '#ff9451', light: '#ffde97', ink: '#703a2c', sky: '#84dff9', rug: '#ffda86' },
+  plant: { wall: '#ddf7cb', side: '#a4ddbe', floor: '#e3c893', edge: '#479580', timber: '#387a65', top: '#95d8ac', fabric: '#4bb997', light: '#d7f57b', ink: '#164b47', sky: '#7ed9e8', rug: '#a8e5aa' },
+  night: { wall: '#837fc2', side: '#55598f', floor: '#7476aa', edge: '#3d356b', timber: '#46417e', top: '#a3abff', fabric: '#9570ed', light: '#ffb7dd', ink: '#272450', sky: '#29316c', rug: '#c09bfb' },
+};
+
+function shade(hex, amount) {
+  const n = parseInt(hex.slice(1), 16);
+  return 'rgb(' + [16,8,0].map(s => Math.min(255, Math.max(0, ((n >> s) & 255) + amount))).join(',') + ')';
+}
+
+function drawOffice(ctx, frame, slots, angle) {
+  const c = Math.cos(angle), s = Math.sin(angle);
+  const rise = .46, up = .89;
+  const scale = Math.min(frame.w / (10.6*c + 8.6*s + .5), frame.h / (7.6*up + (10.5*s + 8.5*c)*rise));
+  const ox = frame.x + frame.w/2 - (5*c - 4*s)*scale;
+  const oy = frame.y + frame.h/2 + (6.2*up - (10*s + 8*c)*rise)*scale/2;
+  function project(x,z,h) {
+    return [ox + (x*c-z*s)*scale, oy + ((x*s+z*c)*rise-h*up)*scale];
+  }
+  function polygon(points, fill) {
+    ctx.beginPath();
+    points.forEach(([x,y], i) => i ? ctx.lineTo(x,y) : ctx.moveTo(x,y));
+    ctx.closePath();
+    ctx.fillStyle = fill;
+    ctx.fill();
+  }
+  function face(points, fill) { polygon(points.map(p => project(...p)), fill); }
+  function block(x,z,y,w,d,h,color) {
+    const a=x+w, b=z+d, t=y+h;
+    face([[x,b,y],[a,b,y],[a,b,t],[x,b,t]], shade(color,-20));
+    face([[a,z,y],[a,b,y],[a,b,t],[a,z,t]], shade(color,-43));
+    face([[x,z,t],[a,z,t],[a,b,t],[x,b,t]], color);
+  }
+  function oval(x,z,y,rx,rz,color,plane='floor') {
+    const points=[];
+    for (let i=0;i<32;i++) {
+      const u=rx*Math.cos(i*Math.PI/16), v=rz*Math.sin(i*Math.PI/16);
+      points.push(plane==='wall' ? project(x+u,z,y+v) : plane==='side' ? project(x,z+u,y+v) : project(x+u,z+v,y));
+    }
+    polygon(points,color);
+  }
+  function ball(x,z,y,r,color,ratio=1) {
+    const [a,b]=project(x,z,y);
+    const radius=scale*r;
+    ctx.save();
+    ctx.translate(a,b);
+    ctx.scale(1,ratio);
+    const g=ctx.createRadialGradient(-radius*.32,-radius*.46,0,0,0,radius);
+    g.addColorStop(0,shade(color,38));
+    g.addColorStop(.66,color);
+    g.addColorStop(1,shade(color,-34));
+    ctx.fillStyle=g;
+    ctx.beginPath();
+    ctx.arc(0,0,radius,0,Math.PI*2);
+    ctx.fill();
+    ctx.restore();
+  }
+  function plant(x,z,y,k) {
+    oval(x,z,y,.52*k,.48*k,'rgba(63,27,31,.18)');
+    ball(x,z,y+.35*k,.42*k,'#ffba80');
+    oval(x,z,y+.61*k,.45*k,.45*k,'#fff1ca');
+    oval(x,z,y+.63*k,.34*k,.34*k,'#8a5a39');
+    ball(x,z,y+1.22*k,.27*k,'#44825d',2.4);
+    ball(x-.28*k,z+.08*k,y+.94*k,.29*k,'#64bc75',1.4);
+    ball(x+.28*k,z+.13*k,y+.98*k,.31*k,'#96d24e',1.55);
+    ball(x+.06*k,z+.34*k,y+.84*k,.23*k,'#b9df70',1.35);
+  }
+  const wall=palettes[slots.wall], floor=palettes[slots.floor], desk=palettes[slots.desk];
+  const chair=palettes[slots.chair], bed=palettes[slots.bed];
+  const night=slots.wall==='night';
+  const white='#fff3d9';
+  const shadow='rgba(53,22,48,.19)';
+  // Plinth, individual floorboards and two inset walls.
+  block(-.25,-.25,-.48,10.25,8.25,.46,floor.edge);
+  for(let j=0;j<10;j++) {
+    const split=3+(j*3)%5;
+    block(0,j*.8,-.05,split-.025,.78,.05,shadeHex(floor.floor,j%3*4));
+    block(split,j*.8,-.05,10-split,.78,.05,shadeHex(floor.floor,(j+1)%3*4));
+  }
+  block(-.25,-.25,0,10.25,.25,6.75,wall.wall);
+  block(-.25,0,0,.25,8,6.75,wall.side);
+  block(-.26,-.26,6.75,10.3,.3,.14,wall.top);
+  block(-.26,0,6.75,.3,8,.14,wall.top);
+  block(0,0,0,10,.13,.32,wall.top);
+  block(0,0,0,.13,8,.32,wall.top);
+  // Window, sky and sill.
+  block(.04,1.35,2.1,.13,5.3,3.95,white);
+  block(.17,1.55,2.3,.03,4.9,3.55,wall.sky);
+  oval(.22,5.1,4.95,.5,.51,'#ffeb98','side');
+  if(night) oval(.23,4.9,5.1,.47,.49,'#19215c','side');
+  for(let i=0;i<12;i++) {
+    const z=1.6+i*.4;
+    if(night) {
+      block(.22,z,2.31,.02,.39,.32+(i*7%6)*.16,'#43427e');
+      oval(.25,z,4+(i*7%9)*.18,.046,.05,white,'side');
+    } else oval(.22,z,2.47,.26,.4+(i*7%5)*.13,i%2?'#74bc83':'#b9df86','side');
+  }
+  block(.23,3.9,2.2,.1,.15,3.75,white);
+  block(.23,1.48,4.32,.1,5,.14,white);
+  block(.04,1.14,2.02,.68,5.72,.21,wall.top);
+  plant(.44,6.1,2.24,.63);
+  // Framed landscape.
+  block(3.25,.04,3.82,3.5,.18,2.39,wall.timber);
+  block(3.41,.23,3.98,3.18,.04,2.07,white);
+  block(3.56,.28,4.13,2.88,.02,1.77,wall.sky);
+  oval(5.56,.31,5.39,.34,.34,'#ffe691','wall');
+  face([[3.56,.32,4.13],[4.57,.32,5.25],[5.8,.32,4.13]],wall.fabric);
+  face([[4.6,.33,4.13],[5.7,.33,4.98],[6.44,.33,4.13]],wall.timber);
+  block(7.45,.05,4.25,2.24,.62,.15,wall.top);
+  plant(8.97,.41,4.4,.92);
+  for(let i=0;i<3;i++) block(7.6+i*.23,.19,4.4,.2,.38,.58+i*.13,['#fb8267','#8cc1bf','#ffcd69'][i]);
+  if(slots.wall==='plant') {
+    for(let i=0;i<9;i++) {
+      const x = .45+i*.28;
+      for(let j=0;j<2+Math.round(1.7+1.6*Math.sin(i*1.8));j++)
+        ball(x,.22,6.72-j*.3,.2,(j+i)%2?'#52ae6d':'#86cb69',1.24);
+    }
+    for(let i=0;i<5;i++) oval(4.22+i*.35,.36,4.86+.38*Math.sin(i*.78),.18,.33,'#408e63','wall');
+  }
+  if(night) {
+    for(let i=0;i<12;i++) {
+      const x=.6+i*.79;
+      ball(x,.33,6.57-.37*Math.sin(i*.85),.097,'#ffdb80');
+    }
+  }
+  // Layered rug and paw print.
+  oval(5,4.86,.02,3.25,2.72,shadow);
+  oval(5,4.8,.06,3.23,2.7,floor.fabric);
+  oval(5,4.8,.07,3.02,2.48,white);
+  oval(5,4.8,.08,2.86,2.33,floor.rug);
+  oval(5.3,6.31,.09,.62,.45,floor.fabric);
+  for(let i=-1;i<=1;i++) oval(5.3+i*.53,5.52+Math.abs(i)*.18,.09,.23,.21,floor.fabric);
+  if (!night) {
+    for(const z of [1.5,4.1]) face([[.16,z,.1],[.16,z+2.22,.1],[5.6,z+3.61,.1],[5.6,z+1.39,.1]],'rgba(255,255,204,.24)');
+  }
+  // Desk, drawers, monitor and stationery.
+  oval(5,1.92,.1,3.64,1.57,shadow);
+  for(const x of [2.06,7.58]) for(const z of [.62,2.38]) block(x,z,0,.26,.26,2.03,desk.timber);
+  block(6.65,.64,.19,1.21,1.99,1.84,desk.timber);
+  for(let i=0;i<3;i++){
+    block(6.69,2.64,.25+i*.59,1.13,.06,.52,desk.top);
+    ball(7.26,2.74,.51+i*.59,.08,white);
+  }
+  block(1.74,.43,2,6.45,2.53,.25,desk.top);
+  plant(2.34,1.19,2.25,.9);
+  block(4.3,1.02,2.25,1.15,.65,.08,desk.ink);
+  block(4.75,1.24,2.3,.23,.18,.51,desk.ink);
+  block(3.48,1.17,2.67,2.78,.18,1.64,desk.ink);
+  block(3.61,1.36,2.81,2.52,.025,1.38,desk.sky);
+  oval(4.9,1.39,3.42,.35,.26,white,'wall');
+  for(let i=-1;i<=1;i++) oval(4.9+i*.28,1.39,3.83-Math.abs(i)*.1,.12,.14,white,'wall');
+  block(3.86,2.12,2.25,2.04,.66,.09,white);
+  for(let i=0;i<8;i++) for(let j=0;j<3;j++) block(3.96+i*.23,2.2+j*.17,2.34,.18,.12,.02,desk.fabric);
+  ball(6.42,2.45,2.37,.24,white,.6);
+  oval(7.28,1.14,2.26,.49,.42,desk.ink);
+  block(7.21,1.06,2.26,.12,.12,1.37,desk.timber);
+  ball(7.27,1.15,3.68,.54,desk.light,.85);
+  oval(7.27,1.15,3.47,.49,.48,'#fff5a4');
+  if (slots.desk==='night') {
+    const [lx,ly]=project(7.27,1.15,3.47);
+    const light=ctx.createRadialGradient(lx,ly,0,lx,ly,scale*2.2);
+    light.addColorStop(0,'rgba(255,220,139,.68)');
+    light.addColorStop(1,'rgba(255,208,153,0)');
+    ctx.fillStyle=light;
+    ctx.fillRect(lx-3*scale,ly-3*scale,6*scale,6*scale);
+  }
+  plant(9,1.56,0,1.76);
+  // Upholstered swivel chair.
+  oval(4.22,4.08,.12,1.27,1.03,shadow);
+  block(4.13,4,.19,.26,.26,1.05,chair.ink);
+  for(let i=0;i<5;i++) {
+    const a=i*Math.PI*.4;
+    ball(4.25+Math.sin(a)*.84,4.13+Math.cos(a)*.84,.26,.17,chair.ink);
+  }
+  oval(4.25,4.13,.38,.82,.82,chair.timber);
+  ball(4.25,4.13,1.22,1.08,chair.fabric,.52);
+  ball(4.25,4.78,2.12,1.01,chair.fabric,1.03);
+  for(const x of [3.6,4.9]) ball(x,4.79,2.86,.29,chair.fabric,1.25);
+  oval(4.25,5.46,2.43,.33,.23,chair.light,'wall');
+  for(let i=-1;i<=1;i++) oval(4.25+i*.26,5.43,2.8-Math.abs(i)*.1,.1,.12,chair.light,'wall');
+  // Pet bed and sleeping kitten.
+  oval(8.3,5.67,.06,1.51,1.28,shadow);
+  ball(8.3,5.65,.48,1.39,bed.fabric,.54);
+  oval(8.3,5.65,.88,1.27,1.12,bed.light);
+  oval(8.3,5.65,.9,1.04,.9,bed.timber);
+  ball(8.61,5.39,1.06,.69,'#ffad55',.72);
+  const [hx,hy]=project(7.95,5.9,1.29);
+  for(const sign of [-1,1]) {
+    const ear=hx+sign*scale*.33;
+    polygon([[ear-sign*.28*scale,hy-.22*scale],[ear+sign*.08*scale,hy-.7*scale],[ear+sign*.2*scale,hy-.1*scale]],'#f38631');
+  }
+  ball(7.95,5.9,1.29,.56,'#ffb460',.83);
+  ctx.save();
+  ctx.translate(hx,hy);
+  ctx.scale(scale,scale);
+  ctx.strokeStyle='#66311b';
+  ctx.lineCap='round';
+  ctx.lineWidth=.054;
+  for(const sign of [-1,1]) {
+    ctx.beginPath();
+    ctx.arc(.21*sign,-.1,.125,.23*Math.PI,.77*Math.PI);
+    ctx.stroke();
+  }
+  ctx.fillStyle='#fff0ba';
+  ctx.beginPath();
+  ctx.arc(0,.15,.16,0,2*Math.PI);
+  ctx.fill();
+  polygon([[-.078,.07],[.078,.07],[0,.15]],'#743325');
+  ctx.restore();
+  return { wall: project(5,.3,5), floor: project(5.3,6.32,.1), desk: project(5,1.4,3.4),
+    chair: project(4.25,5,2), bed: project(8.3,5.6,1) };
+}
+
+function shadeHex(hex, delta) {
+  return '#' + [1,3,5].map(i => Math.min(255,parseInt(hex.slice(i,i+2),16)+delta).toString(16).padStart(2,'0')).join('');
+}
+
+module.exports = { drawOffice, palettes };

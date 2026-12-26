@@ -39,7 +39,7 @@ async function pack(file) {
 
 async function build() {
   const config = require('../game.json');
-  for (const name of ['core', 'data', 'utils', 'pages', 'openDataContext', 'assets',
+  for (const name of ['core', 'data', 'utils', 'pages', 'workers', 'openDataContext', 'assets',
     'game.js', 'game.json', 'project.config.json']) collect(name);
   // Only prune obsolete generated files in the dedicated build directory.
   const previous = path.join(root, 'dist', 'wechat-files.json');

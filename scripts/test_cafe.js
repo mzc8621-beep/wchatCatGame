@@ -50,7 +50,7 @@ for (let n = 2; n <= 8; n++) {
 assert.strictEqual(events.size, EVENTS.length);
 assert.strictEqual(cafe.collectionSize(cafe.readCafe('20260509')), 18);
 
-const ctx = new Proxy({}, { get: () => () => {} });
+const ctx = new Proxy({createRadialGradient: () => ({addColorStop(){}}),createLinearGradient: () => ({addColorStop(){}})}, { get: (obj,key) => obj[key] || (() => {}) });
 for (const [w, h, top, bottom] of [[320, 568, 20, 568], [375, 667, 20, 667], [390, 844, 47, 810], [430, 932, 59, 898]]) {
   const app = { systemInfo: { windowWidth: w, windowHeight: h, safeArea: { top, bottom } }, render() {} };
   const c = new Cafe(app);
@@ -63,6 +63,7 @@ for (const [w, h, top, bottom] of [[320, 568, 20, 568], [375, 667, 20, 667], [39
       assert(b.x >= 0 && b.x + b.w <= w && b.y >= top && b.y + b.h <= bottom);
     }
     const b = page.touchables.at(index);
+    if (page === d) page.onTouchStart({ changedTouches: [{ clientX: b.x + b.w / 2, clientY: b.y + b.h / 2 }] });
     page.onTouchEnd({ changedTouches: [{ clientX: b.x + b.w / 2, clientY: b.y + b.h / 2 }] });
   }
   tap(c, -3);

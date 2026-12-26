@@ -21,6 +21,8 @@ function checkProject() {
   const roots = new Set();
   const names = new Set();
   const entries = ['game.js', game.openDataContext + '/index.js'];
+  assert.strictEqual(game.workers, 'workers', 'Missing worker directory');
+  entries.push(game.workers + '/index.js');
   for (const { name, root } of game.subpackages) {
     assert(name && !names.has(name), 'Duplicate or empty package name: ' + name);
     assert(/^assets\/[a-z0-9_-]+\/$/.test(root) && !roots.has(root), 'Invalid package root: ' + root);

@@ -1,4 +1,5 @@
 {
+  "workers": "workers",
   "deviceOrientation": "portrait",
   "showStatusBar": false,
   "openDataContext": "openDataContext",
