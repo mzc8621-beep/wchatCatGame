@@ -225,7 +225,7 @@ class App {
     }
 
     if (page.onLoad) page.onLoad();
-    if (routeName === 'endless' || routeName === 'home' || routeName === 'levels' || routeName === 'cafe' || routeName === 'book' || routeName === 'result' || routeName === 'rank' || routeName === 'achievements' || routeName === 'loading') {
+    if (routeName === 'arcade' || routeName === 'endless' || routeName === 'home' || routeName === 'levels' || routeName === 'cafe' || routeName === 'book' || routeName === 'result' || routeName === 'rank' || routeName === 'achievements' || routeName === 'loading') {
       playBgm('home');
     }
     if (routeName === 'game') playBgm(query.mode === 'daily' ? 'daily' : 'game');

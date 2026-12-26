@@ -71,7 +71,11 @@ class HomePage extends BasePage {
   }
 
   onLoad() {
-    this.companyLevel=require("../core/company").growth().level;
+    const run = require('../core/endless').read().active;
+    this.arcadeHint = run && run.phase !== 'over'
+      ? (run.phase === 'pick' ? '无尽 · 待选强化' : '无尽 · 第 ' + run.floor + ' 层')
+      : '无尽 · 逃脱 · 创作';
+    this.companyLevel = require('../core/company').growth().level;
     this.coins = readCoins();
     this.noteText = this.greetText();
     if (this.noteText !== '我去接水，真的。') this.noteUntil = Date.now() + 2400;
@@ -163,6 +167,7 @@ class HomePage extends BasePage {
     const w = info.windowWidth;
     const h = info.windowHeight;
     this.layout = { w, h };
+    this.onTouchCancel();
     this.checkinPanel = Checkin.layout(this);
     this.checkinDown = null;
     this.clearTouchables();
@@ -236,12 +241,12 @@ class HomePage extends BasePage {
   layoutLogo(uiScale, shortScreen, safe) {
     const logo = this.nodes.logo;
     const coins = this.nodes.coins;
-    const scale = shortScreen ? 0.9 : 1;
+    const scale = shortScreen ? 0.81 : 0.9;
     logo.w = 720 * uiScale * scale;
     logo.h = logo.w * (this.images.logo ? this.images.logo.height / this.images.logo.width : 424 / 730);
     logo.x = (this.layout.w - logo.w) / 2;
     logo.y = coins.y + coins.h + (shortScreen ? 6 : 12);
-    if (logo.y < safe.top + 4) logo.y = safe.top + 4;
+    logo.y = Math.max(logo.y, this.cafeBtn.y + this.cafeBtn.h + 6, safe.top + 4);
   }
 
   layoutSideIcons(uiScale, safe) {
@@ -250,7 +255,7 @@ class HomePage extends BasePage {
     const logo = this.nodes.logo;
     signin.x = Math.max(10, safe.left + 6);
     rank.x = this.layout.w - rank.w - Math.max(10, safe.rightPad);
-    signin.y = logo.y + logo.h * 0.62;
+    signin.y = logo.y + logo.h * 0.71;
     rank.y = signin.y;
   }
 
@@ -275,18 +280,22 @@ class HomePage extends BasePage {
       icon.y = iconY;
     });
 
-    const ticketRatio = this.images.daily ? this.images.daily.height / this.images.daily.width : 560 / 293;
-    daily.h = Math.min(shortScreen ? 168 : 188, h * 0.24);
-    daily.w = daily.h / ticketRatio;
-    daily.x = Math.max(8, safe.left + 6);
-    daily.y = iconY - gap - daily.h;
+    const left = Math.max(13, safe.left + 6);
+    const right = this.layout.w - Math.max(13, safe.rightPad + 6);
+    const width = right - left;
+    const gutter = shortScreen ? 9 : 12;
+    const levelW = Math.round(width * .29);
+    start.x = left;
+    start.w = width - levelW - gutter;
+    start.h = Math.min(64, Math.max(50, h * .075));
+    start.y = iconY - gap - start.h - 6;
+    this.levelsBtn = { x: right - levelW, y: start.y, w: levelW, h: start.h };
 
-    start.x = daily.x + daily.w + 10;
-    const right = this.layout.w - Math.max(14, safe.rightPad);
-    start.w = right - start.x;
-    start.h = Math.min(62, Math.max(50, h * 0.074));
-    start.y = iconY - gap - start.h - 5;
-    this.levelsBtn = { x: start.x, y: start.y - 50, w: start.w, h: 44 };
+    daily.w = (width - gutter) / 2;
+    daily.h = Math.round(Math.min(70, h * .086, daily.w * .4));
+    daily.x = left;
+    daily.y = start.y - daily.h - gutter - 3;
+    Object.assign(this.nodes.arcade, { x: right - daily.w, y: daily.y, w: daily.w, h: daily.h });
   }
 
   bindHits() {
@@ -313,7 +322,7 @@ class HomePage extends BasePage {
     this.bindFurnitureHits();
     clickable.filter((sprite) => sprite.layer !== 'scene').forEach((sprite) => {
       const node = this.nodes[sprite.name];
-      const bound = sprite.name === 'start' ? { x: 0, y: 0, w: 1, h: 1 } : this.bounds[sprite.name] || { x: 0.08, y: 0.08, w: 0.84, h: 0.84 };
+      const bound = ['start', 'arcade', 'daily'].includes(sprite.name) ? { x: 0, y: 0, w: 1, h: 1 } : this.bounds[sprite.name] || { x: 0.08, y: 0.08, w: 0.84, h: 0.84 };
       if (!node || sprite.name === 'coins') return;
       this.addTouchable({
         name: sprite.name,
@@ -384,6 +393,12 @@ class HomePage extends BasePage {
     if (action === 'continueLevel') {
       this.cancelTheater();
       this.app.navigateTo('game', { query: { levelId: this.startId }, replace: true });
+      return;
+    }
+
+    if (action === 'openArcade') {
+      playSfx('click');
+      this.app.navigateTo('arcade', { replace: true });
       return;
     }
 
@@ -646,22 +661,24 @@ class HomePage extends BasePage {
     this.drawSprite(ctx, 'rank', true);
     this.drawStart(ctx);
     this.drawLevelsBtn(ctx);
-    this.drawDailyTicket(ctx);
+    this.drawModeTickets(ctx);
     if (canClaim()) {
       const daily = this.nodes.daily;
       if (daily) {
         ctx.save();
         ctx.fillStyle = '#FF626B';
         ctx.beginPath();
-        ctx.arc(daily.x + daily.w * 0.82, daily.y + daily.h * 0.18, 7, 0, Math.PI * 2);
+        ctx.arc(daily.x + daily.w - 5, daily.y + 5, 7, 0, Math.PI * 2);
         ctx.fill();
         ctx.restore();
       }
     }
     this.drawSprite(ctx, 'book', true);
     this.drawSprite(ctx, 'decor', true);
-    const office=this.nodes.decor;
-    this.drawText(ctx,'Lv.'+this.companyLevel,office.x+office.w*.79,office.y+9,{size:12,color:'#61330F',bold:true});
+    const office = this.nodes.decor;
+    const lx = office.x + office.w * .84, ly = office.y + 10;
+    this.drawPanel(ctx, { x: lx - 19, y: ly - 9, w: 38, h: 18, radius: 9, fill: '#286454', border: '#FFF1BE' });
+    this.drawText(ctx, 'Lv.' + this.companyLevel, lx, ly, { size: 11, color: '#FFFBE7', bold: true });
     this.drawSprite(ctx, 'shop', true);
   }
 
@@ -690,12 +707,14 @@ class HomePage extends BasePage {
 
   drawLevelsBtn(ctx) {
     const { x, y, w, h } = this.levelsBtn;
-    const cy = y + h / 2 + (this.pressed && this.pressed.name === 'levels' ? 2 : 0);
-    this.drawPanel(ctx, { x, y: cy - 19, w, h: 38, radius: 19, fill: '#FFF8E7', border: '#D89B5D' });
-    ctx.drawImage(this.images.star, x + 12, cy - 11, 22, 22);
-    this.drawText(ctx, `${this.stars} / ${LEVELS.length * 3}`, x + 39, cy,
-      { size: 13, bold: true, align: 'left' });
-    this.drawText(ctx, '选关  ›', x + w - 14, cy, { size: 15, bold: true, align: 'right' });
+    const top = y + (this.pressed && this.pressed.name === 'levels' ? 3 : 0);
+    const cx = x + w / 2;
+    this.drawPanel(ctx, { x, y: y + 5, w, h, radius: 21, fill: '#B76C32', border: '#87441A' });
+    this.drawPanel(ctx, { x, y: top, w, h, radius: 21, fill: '#FFF0C9', border: '#FFFCE4' });
+    this.drawText(ctx, '选关 ›', cx, top + h * .31, { size: 17, bold: true, color: '#793B18' });
+    ctx.drawImage(this.images.star, cx - 34, top + h * .7 - 9, 18, 18);
+    this.drawText(ctx, this.stars + '/' + LEVELS.length * 3, cx + 9, top + h * .7,
+      { size: 12, bold: true, color: '#804520' });
   }
 
   drawStart(ctx) {
@@ -1199,25 +1218,30 @@ class HomePage extends BasePage {
     this.app.render();
   }
 
-  drawDailyTicket(ctx) {
-    const node = this.nodes.daily;
-    if (!node || !this.images.daily) return;
-    this.drawSprite(ctx, 'daily', true);
+  drawModeTickets(ctx) {
     const key = todayKey();
     const daily = readDaily();
-    const dateText = `${key.slice(4, 6)}月${key.slice(6)}日`;
     const progress = daily.key === key && daily.cleared
-      ? `最佳 ${daily.bestMoves} 步`
-      : shiftFor(key).name;
-    this.drawText(ctx, dateText, node.x + node.w / 2, node.y + node.h * 0.68, {
-      size: Math.max(11, Math.floor(node.w * 0.15)),
-      bold: true,
-      color: '#2F6FA8',
-    });
-    this.drawText(ctx, progress, node.x + node.w / 2, node.y + node.h * 0.78, {
-      size: Math.max(10, Math.floor(node.w * 0.13)),
-      color: '#3E7CB1',
-    });
+      ? '最佳 ' + daily.bestMoves + ' 步'
+      : key.slice(4, 6) + '/' + key.slice(6) + ' · ' + shiftFor(key).name;
+    this.drawMode(ctx, 'daily', '每日挑战', progress, ['#ECFAFF', '#8DDCFF', '#2376AD', '#164871']);
+    this.drawMode(ctx, 'arcade', '特色玩法', this.arcadeHint, ['#FFF1FF', '#D4B6FF', '#8453BD', '#522780']);
+  }
+
+  drawMode(ctx, name, title, sub, colors) {
+    const { x, y, w, h } = this.nodes[name];
+    const top = y + (this.pressed && this.pressed.name === name ? 3 : 0);
+    const fill = ctx.createLinearGradient(0, top, 0, top + h);
+    fill.addColorStop(0, colors[0]);
+    fill.addColorStop(1, colors[1]);
+    const radius = Math.round(h * .33);
+    this.drawPanel(ctx, { x, y: y + 4, w, h, radius, fill: colors[2], border: colors[2] });
+    this.drawPanel(ctx, { x, y: top, w, h, radius, fill, border: colors[0] });
+    const icon = Math.min(h * 1.08, w * .39);
+    ctx.drawImage(this.images[name], x + 1, top + (h - icon) / 2, icon, icon);
+    const cx = x + (w + icon - 6) / 2;
+    this.drawText(ctx, title, cx, top + h * .35, { size: w < 160 ? 16 : 18, bold: true, color: colors[3] });
+    this.drawText(ctx, sub, cx, top + h * .72, { size: w < 160 ? 10 : 12, color: colors[3] });
   }
 
   drawSettings(ctx) {

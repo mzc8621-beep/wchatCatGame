@@ -10,7 +10,7 @@ const modes=[
 class Arcade extends CollectionPage{
   onLoad(){return this.loadArt('kit',KIT_ASSET_PATHS,modes.map(m=>m[3]));}
   render(ctx){
-    this.header(ctx,'特别玩法',()=>this.go('levels'),'#17153C','#36306A');
+    this.header(ctx,'特色玩法',()=>this.go('home'),'#17153C','#36306A');
     const {nav,left,width,space,small}=this.layout;
     const step=Math.min(space/modes.length,180);
     modes.forEach(([route,title,subtitle,key],i)=>{
@@ -30,7 +30,7 @@ class Arcade extends CollectionPage{
       ctx.restore();
       this.text(ctx,title+' ›',left+14,y+h*.35,small?18:22,'#FFE49D','left');
       this.text(ctx,subtitle,left+14,y+h*.71,small?12:14,'white','left',false);
-      this.addTouchable({x:left,y,w:width,h,onTap:()=>this.go(route)});
+      this.addTouchable({x:left,y,w:width,h,onTap:()=>this.app.navigateTo(route,{replace:true,query:{from:'arcade'}})});
     });
   }
 }

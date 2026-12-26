@@ -70,7 +70,7 @@ class EndlessPage extends CollectionPage {
 
   render(ctx) {
     const { nav, w, width, left, space, small } = this.layout;
-    this.header(ctx,'无尽挑战',()=>this.go('levels'),'#130F34','#322054');
+    this.header(ctx,'无尽挑战',()=>this.go('arcade'),'#130F34','#322054');
     const mid=w/2;
     const run=this.run;
     const pick=run && run.phase==='pick';

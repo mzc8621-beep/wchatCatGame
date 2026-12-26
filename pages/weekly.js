@@ -21,7 +21,7 @@ class Weekly extends CollectionPage{
       this.text(ctx,label,x+bw/2,top+22,small?13:15,bright?'#603611':'white');
       this.addTouchable({x,y:top,w:bw,h:45,onTap:fn});
     };
-    this.header(ctx,story?'办公室故事':'本周活动',()=>story?this.open(-1):this.go('daily'),'#123851','#267369');
+    this.header(ctx,story?'办公室故事':'本周活动',()=>story?this.open(-1):this.go(this.query.from==='arcade'?'arcade':'daily'),'#123851','#267369');
     const bw=(width-8)/2;
     if(!story){
       const h=space*.253;

@@ -41,8 +41,8 @@ class BasePage {
     return null;
   }
 
-  addTouchable({ x, y, w, h, onTap }) {
-    this.touchables.push({ x, y, w, h, onTap });
+  addTouchable({ name, x, y, w, h, onTap }) {
+    this.touchables.push({ name, x, y, w, h, onTap });
   }
 
   clearTouchables() {
