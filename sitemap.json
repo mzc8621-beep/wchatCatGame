@@ -1,0 +1,4 @@
+{
+  "desc": "小游戏首版无需 sitemap，占位避免开发者工具告警",
+  "rules": [{ "action": "allow", "page": "*" }]
+}

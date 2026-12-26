@@ -1,0 +1,16 @@
+{
+  "pages": [
+    "pages/index/index",
+    "pages/levels/levels",
+    "pages/game/game",
+    "pages/result/result"
+  ],
+  "window": {
+    "navigationBarBackgroundColor": "#FFF6E5",
+    "navigationBarTextStyle": "black",
+    "navigationBarTitleText": "别让猫猫下班",
+    "backgroundColor": "#FFF6E5"
+  },
+  "style": "v2",
+  "sitemapLocation": "sitemap.json"
+}

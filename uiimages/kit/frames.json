@@ -1,0 +1,92 @@
+{
+  "orange_walk": [
+    "assets/anim/orange_walk_01.png",
+    "assets/anim/orange_walk_02.png",
+    "assets/anim/orange_walk_03.png",
+    "assets/anim/orange_walk_04.png",
+    "assets/anim/orange_walk_05.png",
+    "assets/anim/orange_walk_06.png",
+    "assets/anim/orange_walk_07.png",
+    "assets/anim/orange_walk_08.png"
+  ],
+  "flash_walk": [
+    "assets/anim/flash_walk_01.png",
+    "assets/anim/flash_walk_02.png",
+    "assets/anim/flash_walk_03.png",
+    "assets/anim/flash_walk_04.png",
+    "assets/anim/flash_walk_05.png",
+    "assets/anim/flash_walk_06.png",
+    "assets/anim/flash_walk_07.png",
+    "assets/anim/flash_walk_08.png"
+  ],
+  "milk_walk": [
+    "assets/anim/milk_walk_01.png",
+    "assets/anim/milk_walk_02.png",
+    "assets/anim/milk_walk_03.png",
+    "assets/anim/milk_walk_04.png",
+    "assets/anim/milk_walk_05.png",
+    "assets/anim/milk_walk_06.png",
+    "assets/anim/milk_walk_07.png",
+    "assets/anim/milk_walk_08.png"
+  ],
+  "rice_walk": [
+    "assets/anim/rice_walk_01.png",
+    "assets/anim/rice_walk_02.png",
+    "assets/anim/rice_walk_03.png",
+    "assets/anim/rice_walk_04.png",
+    "assets/anim/rice_walk_05.png",
+    "assets/anim/rice_walk_06.png",
+    "assets/anim/rice_walk_07.png",
+    "assets/anim/rice_walk_08.png"
+  ],
+  "tiger_walk": [
+    "assets/anim/tiger_walk_01.png",
+    "assets/anim/tiger_walk_02.png",
+    "assets/anim/tiger_walk_03.png",
+    "assets/anim/tiger_walk_04.png",
+    "assets/anim/tiger_walk_05.png",
+    "assets/anim/tiger_walk_06.png",
+    "assets/anim/tiger_walk_07.png",
+    "assets/anim/tiger_walk_08.png"
+  ],
+  "orange_breath": [
+    "assets/anim/orange_breath_01.png",
+    "assets/anim/orange_breath_02.png",
+    "assets/anim/orange_breath_03.png",
+    "assets/anim/orange_breath_04.png",
+    "assets/anim/orange_breath_05.png",
+    "assets/anim/orange_breath_06.png"
+  ],
+  "flash_breath": [
+    "assets/anim/flash_breath_01.png",
+    "assets/anim/flash_breath_02.png",
+    "assets/anim/flash_breath_03.png",
+    "assets/anim/flash_breath_04.png",
+    "assets/anim/flash_breath_05.png",
+    "assets/anim/flash_breath_06.png"
+  ],
+  "milk_breath": [
+    "assets/anim/milk_breath_01.png",
+    "assets/anim/milk_breath_02.png",
+    "assets/anim/milk_breath_03.png",
+    "assets/anim/milk_breath_04.png",
+    "assets/anim/milk_breath_05.png",
+    "assets/anim/milk_breath_06.png"
+  ],
+  "rice_breath": [
+    "assets/anim/rice_breath_01.png",
+    "assets/anim/rice_breath_02.png",
+    "assets/anim/rice_breath_03.png",
+    "assets/anim/rice_breath_04.png",
+    "assets/anim/rice_breath_05.png",
+    "assets/anim/rice_breath_06.png"
+  ],
+  "tiger_breath": [
+    "assets/anim/tiger_breath_01.png",
+    "assets/anim/tiger_breath_02.png",
+    "assets/anim/tiger_breath_03.png",
+    "assets/anim/tiger_breath_04.png",
+    "assets/anim/tiger_breath_05.png",
+    "assets/anim/tiger_breath_06.png"
+  ]
+}

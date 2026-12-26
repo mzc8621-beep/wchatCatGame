@@ -1,0 +1,277 @@
+const LoadingPage = require('../pages/loading');
+const HomePage = require('../pages/home');
+const LevelSelectPage = require('../pages/level-select');
+const GamePage = require('../pages/game');
+const ResultPage = require('../pages/result');
+const BookPage = require('../pages/book');
+const RankPage = require('../pages/rank');
+const AchievementsPage = require('../pages/achievements');
+const ShopPage = require('../pages/shop');
+const DecorPage = require('../pages/decor');
+const DailyPage = require('../pages/daily');
+const ChallengePage = require('../pages/challenge');
+const LEVELS = require('../data/levels');
+const { todayKey, dateFromKey } = require('../data/daily');
+const {
+  playBgm,
+  pauseBgm,
+  resumeBgm,
+  unlockAudio,
+  bindInterrupts,
+  clearSfx,
+} = require('./audio');
+
+const routes = {
+  loading: LoadingPage,
+  home: HomePage,
+  levels: LevelSelectPage,
+  game: GamePage,
+  result: ResultPage,
+  book: BookPage,
+  rank: RankPage,
+  achievements: AchievementsPage,
+  shop: ShopPage,
+  decor: DecorPage,
+  daily: DailyPage,
+  challenge: ChallengePage,
+};
+
+class App {
+  static bootstrap() {
+    const app = new App();
+    app.init();
+    globalThis.__CAT_GAME_APP__ = app;
+    return app;
+  }
+
+  constructor() {
+    this.systemInfo = wx.getSystemInfoSync();
+    this.pageStack = [];
+    this.currentPage = null;
+    this.rafId = null;
+    this.hidden = false;
+  }
+
+  init() {
+    this.canvas = wx.createCanvas();
+    this.ctx = this.canvas.getContext('2d');
+    this.resizeCanvas();
+    wx.onWindowResize(() => {
+      this.resizeCanvas();
+      if (this.currentPage && this.currentPage.onResize) {
+        this.currentPage.onResize();
+      }
+      this.render();
+    });
+    this.setupTouch();
+    this.setupShare();
+    bindInterrupts();
+    if (wx.onHide) wx.onHide(() => {
+      this.hidden = true;
+      if (this.currentPage && this.currentPage.persistMatch) {
+        this.currentPage.persistMatch();
+      }
+      pauseBgm();
+    });
+    if (wx.onShow) {
+      wx.onShow((res) => {
+        this.hidden = false;
+        if (this.currentPage && this.currentPage.syncClock) this.currentPage.syncClock();
+        resumeBgm();
+        this.render();
+        this.handleShowQuery(res && res.query);
+      });
+    }
+    this.navigateTo('loading', { replace: true });
+  }
+
+  finishLaunch() {
+    this.openLaunchOrHome();
+  }
+
+  openLaunchOrHome() {
+    const launch = this.readLaunchQuery();
+    const route = this.resolveChallenge(launch);
+    if (route) {
+      this.navigateTo('game', { query: route, replace: true });
+      return;
+    }
+    if (launch && (launch.seed || launch.levelId) && typeof wx !== 'undefined' && wx.showToast) {
+      wx.showToast({ title: launch.seed ? '这场挑战已结束' : '这份挑战已经失效', icon: 'none' });
+    }
+    this.navigateTo('home', { replace: true });
+  }
+
+  resolveChallenge(query) {
+    if (!query) return null;
+    if (query.seed) {
+      const seed = String(query.seed);
+      if (/^\d{8}$/.test(seed) && seed === todayKey()) {
+        return { mode: 'daily', seed };
+      }
+      return null;
+    }
+    if (query.levelId) {
+      const levelId = parseInt(query.levelId, 10);
+      if (LEVELS.some((level) => level.id === levelId)) {
+        return { levelId, mode: 'challenge' };
+      }
+    }
+    return null;
+  }
+
+  handleShowQuery(query) {
+    if (!query || (!query.seed && !query.levelId)) return;
+    if (!this.currentPage || this.pageStack[0] && this.pageStack[0].routeName === 'loading') return;
+    const route = this.resolveChallenge(query);
+    if (!route) {
+      if (typeof wx !== 'undefined' && wx.showToast) {
+        wx.showToast({ title: query.seed ? '这场挑战已结束' : '这份挑战已经失效', icon: 'none' });
+      }
+      return;
+    }
+    const page = this.currentPage;
+    const sameDaily = route.mode === 'daily' && page.mode === 'daily';
+    const sameChallenge = route.mode === 'challenge' && page.mode === 'challenge'
+      && String(page.level && page.level.id) === String(route.levelId);
+    if (sameDaily || sameChallenge) return;
+    if (page.persistMatch) page.persistMatch();
+    this.navigateTo('game', { query: route, replace: true });
+  }
+
+  readLaunchQuery() {
+    try {
+      const launch = wx.getLaunchOptionsSync ? wx.getLaunchOptionsSync() : {};
+      return (launch && launch.query) || {};
+    } catch (error) {
+      return {};
+    }
+  }
+
+  setupShare() {
+    try {
+      if (wx.showShareMenu) wx.showShareMenu({ withShareTicket: true });
+      if (wx.onShareAppMessage) {
+        wx.onShareAppMessage(() => {
+          if (this.currentPage && this.currentPage.sharePayload) {
+            return this.currentPage.sharePayload();
+          }
+          return {
+            title: '别让猫猫下班，你能拦住它们吗？',
+            query: '',
+          };
+        });
+      }
+    } catch (error) {
+      // ignore
+    }
+  }
+
+  resizeCanvas() {
+    const info = wx.getSystemInfoSync();
+    this.systemInfo = info;
+    this.canvas.width = info.windowWidth;
+    this.canvas.height = info.windowHeight;
+  }
+
+  setupTouch() {
+    wx.onTouchStart((event) => {
+      unlockAudio();
+      if (this.currentPage && this.currentPage.onTouchStart) {
+        this.currentPage.onTouchStart(event);
+      }
+    });
+
+    wx.onTouchMove((event) => {
+      if (this.currentPage && this.currentPage.onTouchMove) {
+        this.currentPage.onTouchMove(event);
+      }
+    });
+
+    wx.onTouchEnd((event) => {
+      if (this.currentPage && this.currentPage.onTouchEnd) {
+        this.currentPage.onTouchEnd(event);
+      }
+    });
+  }
+
+  navigateTo(routeName, options = {}) {
+    const PageCtor = routes[routeName];
+    if (!PageCtor) {
+      throw new Error(`Unknown route: ${routeName}`);
+    }
+
+    if (this.currentPage && this.currentPage.onUnload) {
+      this.currentPage.onUnload();
+    }
+    clearSfx();
+
+    const query = options.query || {};
+    const page = new PageCtor(this, query);
+    this.currentPage = page;
+
+    if (!options.replace) {
+      this.pageStack.push({ routeName, query });
+    } else {
+      this.pageStack = [{ routeName, query }];
+    }
+
+    if (page.onLoad) page.onLoad();
+    if (routeName === 'home' || routeName === 'levels' || routeName === 'book' || routeName === 'result' || routeName === 'rank' || routeName === 'achievements' || routeName === 'loading') {
+      playBgm('home');
+    }
+    if (routeName === 'game') playBgm(query.mode === 'daily' ? 'daily' : 'game');
+    this.render();
+    this.syncLoop();
+  }
+
+  goBack(defaultRoute = 'home') {
+    if (this.pageStack.length > 1) {
+      this.pageStack.pop();
+      const prev = this.pageStack[this.pageStack.length - 1];
+      this.navigateTo(prev.routeName, { query: prev.query, replace: true });
+      return;
+    }
+    this.navigateTo(defaultRoute, { replace: true });
+  }
+
+  restartCurrent() {
+    if (!this.pageStack.length) return;
+    const current = this.pageStack[this.pageStack.length - 1];
+    this.navigateTo(current.routeName, { query: current.query, replace: true });
+  }
+
+  syncLoop() {
+    const raf = (this.canvas && this.canvas.requestAnimationFrame)
+      ? this.canvas.requestAnimationFrame.bind(this.canvas)
+      : requestAnimationFrame;
+    const caf = (this.canvas && this.canvas.cancelAnimationFrame)
+      ? this.canvas.cancelAnimationFrame.bind(this.canvas)
+      : cancelAnimationFrame;
+
+    if (this.rafId) {
+      caf(this.rafId);
+      this.rafId = null;
+    }
+    if (this.currentPage && this.currentPage.needsAnimation) {
+      const tick = (time) => {
+        if (!this.currentPage || !this.currentPage.needsAnimation) {
+          this.rafId = null;
+          return;
+        }
+        if (this.currentPage.update) this.currentPage.update(time || Date.now());
+        this.render();
+        this.rafId = raf(tick);
+      };
+      this.rafId = raf(tick);
+    }
+  }
+
+  render() {
+    if (!this.currentPage) return;
+    this.ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
+    this.currentPage.render(this.ctx);
+  }
+}
+
+module.exports = App;

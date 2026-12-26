@@ -1,0 +1,119 @@
+{
+  "walk_orange": [
+    "frames/walk/orange_1.png",
+    "frames/walk/orange_2.png",
+    "frames/walk/orange_3.png",
+    "frames/walk/orange_4.png"
+  ],
+  "walk_flash": [
+    "frames/walk/flash_1.png",
+    "frames/walk/flash_2.png",
+    "frames/walk/flash_3.png",
+    "frames/walk/flash_4.png"
+  ],
+  "walk_milk": [
+    "frames/walk/milk_1.png",
+    "frames/walk/milk_2.png",
+    "frames/walk/milk_3.png",
+    "frames/walk/milk_4.png"
+  ],
+  "walk_rice": [
+    "frames/walk/rice_1.png",
+    "frames/walk/rice_2.png",
+    "frames/walk/rice_3.png",
+    "frames/walk/rice_4.png"
+  ],
+  "walk_tiger": [
+    "frames/walk/tiger_1.png",
+    "frames/walk/tiger_2.png",
+    "frames/walk/tiger_3.png",
+    "frames/walk/tiger_4.png"
+  ],
+  "act_orange": [
+    "frames/act/orange_idle.png",
+    "frames/act/orange_blink.png",
+    "frames/act/orange_ready.png",
+    "frames/act/orange_jump.png"
+  ],
+  "act_flash": [
+    "frames/act/flash_idle.png",
+    "frames/act/flash_blink.png",
+    "frames/act/flash_ready.png",
+    "frames/act/flash_jump.png"
+  ],
+  "act_milk": [
+    "frames/act/milk_idle.png",
+    "frames/act/milk_blink.png",
+    "frames/act/milk_ready.png",
+    "frames/act/milk_jump.png"
+  ],
+  "act_rice": [
+    "frames/act/rice_idle.png",
+    "frames/act/rice_blink.png",
+    "frames/act/rice_ready.png",
+    "frames/act/rice_jump.png"
+  ],
+  "act_tiger": [
+    "frames/act/tiger_idle.png",
+    "frames/act/tiger_blink.png",
+    "frames/act/tiger_ready.png",
+    "frames/act/tiger_jump.png"
+  ],
+  "home_orange": [
+    "frames/home/orange_1.png",
+    "frames/home/orange_2.png",
+    "frames/home/orange_3.png",
+    "frames/home/orange_4.png"
+  ],
+  "home_milk": [
+    "frames/home/milk_1.png",
+    "frames/home/milk_2.png",
+    "frames/home/milk_3.png",
+    "frames/home/milk_4.png"
+  ],
+  "home_rice": [
+    "frames/home/rice_1.png",
+    "frames/home/rice_2.png",
+    "frames/home/rice_3.png",
+    "frames/home/rice_4.png"
+  ],
+  "skill_orange": [
+    "frames/skill/orange_1.png",
+    "frames/skill/orange_2.png",
+    "frames/skill/orange_3.png",
+    "frames/skill/orange_4.png"
+  ],
+  "skill_milk": [
+    "frames/skill/milk_1.png",
+    "frames/skill/milk_2.png",
+    "frames/skill/milk_3.png",
+    "frames/skill/milk_4.png"
+  ],
+  "skill_rice": [
+    "frames/skill/rice_1.png",
+    "frames/skill/rice_2.png",
+    "frames/skill/rice_3.png",
+    "frames/skill/rice_4.png"
+  ],
+  "skill_tiger": [
+    "frames/skill/tiger_1.png",
+    "frames/skill/tiger_2.png",
+    "frames/skill/tiger_3.png",
+    "frames/skill/tiger_4.png"
+  ],
+  "fx_a": [
+    "frames/fx/fish.png",
+    "frames/fx/sleep.png",
+    "frames/fx/heart.png"
+  ],
+  "fx_b": [
+    "frames/fx/box.png",
+    "frames/fx/dent.png",
+    "frames/fx/debris.png"
+  ],
+  "fx_c": [
+    "frames/fx/bolt.png",
+    "frames/fx/dust.png",
+    "frames/fx/paws.png"
+  ]
+}
