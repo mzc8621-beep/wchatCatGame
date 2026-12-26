@@ -35,19 +35,50 @@ function normalize(raw) {
   const owned = Array.isArray(raw.owned) && raw.owned.length ? raw.owned.slice() : ['wood'];
   if (owned.indexOf('wood') < 0) owned.unshift('wood');
   const current = owned.indexOf(raw.current) >= 0 ? raw.current : 'wood';
+  const pieces=Array.isArray(raw.pieces)?[...new Set(raw.pieces)].filter(k=>{
+    const [id,slot]=String(k).split('/');
+    return STYLES.includes(id)&&SLOTS.includes(slot)&&!owned.includes(id)&&k===id+'/'+slot;
+  }):[];
   const slots = defaultSlots(current);
   if (raw.slots && typeof raw.slots === 'object') {
     SLOTS.forEach((slot) => {
       const style = raw.slots[slot];
-      if (STYLES.indexOf(style) >= 0 && owned.indexOf(style) >= 0) slots[slot] = style;
+      if (STYLES.indexOf(style) >= 0 && (owned.includes(style)||pieces.includes(style+'/'+slot))) slots[slot] = style;
     });
   }
-  return { owned, current, slots };
+  return { owned, current, slots, pieces };
 }
 
 function saveDecor(data) {
   const wallet = readWallet();
   return wallet && Storage.set('wallet', { ...wallet, decor: data }) ? data : null;
+}
+
+function priceFor(decor,theme,slot) {
+  if(decor.owned.includes(theme.id)) return 0;
+  const each=theme.price/SLOTS.length;
+  if(slot) return decor.pieces.includes(theme.id+'/'+slot)?0:each;
+  return theme.price-each*decor.pieces.filter(k=>k.startsWith(theme.id+'/')).length;
+}
+
+function buy(id,slot) {
+  const theme=THEMES.find(t=>t.id===id);
+  const wallet=readWallet(), decor=fromWallet(wallet);
+  if(!theme||!decor||(slot&&!SLOTS.includes(slot)))return false;
+  const price=priceFor(decor,theme,slot);
+  if(!price||wallet.coins<price)return false;
+  if(slot){
+    decor.pieces.push(id+'/'+slot);
+    decor.slots[slot]=id;
+  } else {
+    decor.current=id;
+    decor.slots=defaultSlots(id);
+  }
+  if(!slot||!priceFor(decor,theme)){
+    decor.owned.push(id);
+    decor.pieces=decor.pieces.filter(k=>!k.startsWith(id+'/'));
+  }
+  return Storage.set('wallet',{...wallet,coins:wallet.coins-price,decor});
 }
 
 // Commit ownership, equipment and payment together, including single-piece previews.
@@ -90,7 +121,7 @@ function useTheme(id) {
 
 function setSlot(slot, style) {
   const data = fromWallet(readWallet());
-  if (!data || !SLOTS.includes(slot) || !data.owned.includes(style)) return null;
+  if (!data || !SLOTS.includes(slot) || !(data.owned.includes(style)||data.pieces.includes(style+'/'+slot))) return null;
   data.slots[slot] = style;
   return saveDecor(data);
 }
@@ -136,6 +167,7 @@ function drawFurniture(ctx, images, slots, originX, originY, scale, skipSlot) {
 }
 
 module.exports = {
+  buy,priceFor,
   THEMES,
   STYLES,
   SLOTS,

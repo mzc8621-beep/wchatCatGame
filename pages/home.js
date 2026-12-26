@@ -71,6 +71,7 @@ class HomePage extends BasePage {
   }
 
   onLoad() {
+    this.companyLevel=require("../core/company").growth().level;
     this.coins = readCoins();
     this.noteText = this.greetText();
     if (this.noteText !== '我去接水，真的。') this.noteUntil = Date.now() + 2400;
@@ -659,6 +660,8 @@ class HomePage extends BasePage {
     }
     this.drawSprite(ctx, 'book', true);
     this.drawSprite(ctx, 'decor', true);
+    const office=this.nodes.decor;
+    this.drawText(ctx,'Lv.'+this.companyLevel,office.x+office.w*.79,office.y+9,{size:12,color:'#61330F',bold:true});
     this.drawSprite(ctx, 'shop', true);
   }
 

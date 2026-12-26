@@ -2,7 +2,7 @@ const { PEOPLE } = require('../data/cafe');
 const BasePage = require('./base');
 const { box, gradient } = require('./collection');
 const { readCoins } = require('../core/wallet');
-const { THEMES, SLOTS, readDecor, purchaseTheme, useTheme, setSlot } = require('../core/decor');
+const { THEMES, SLOTS, readDecor, buy, priceFor, useTheme, setSlot } = require('../core/decor');
 const { drawOffice, palettes } = require('../core/office');
 const { loadImages } = require('../core/assets');
 const { ensurePacks } = require('../core/packs');
@@ -63,8 +63,8 @@ class DecorPage extends BasePage {
   choose(theme) {
     this.notice = '';
     this.preview = null;
-    if (!this.decor.owned.includes(theme.id)) {
-      this.preview = theme;
+    if (priceFor(this.decor,theme,this.slot)) {
+      this.preview = {...theme,price:priceFor(this.decor,theme,this.slot)};
       return;
     }
     if (!(this.slot ? setSlot(this.slot, theme.id) : useTheme(theme.id))) {
@@ -78,14 +78,14 @@ class DecorPage extends BasePage {
   purchase() {
     const theme = this.preview;
     if (!theme || readDecor().owned.includes(theme.id)) return;
-    if (!purchaseTheme(theme.id, this.slot)) {
+    if (!buy(theme.id, this.slot)) {
       this.refresh();
       this.notice = this.coins < theme.price ? '还差 ' + (theme.price - this.coins) + ' 金币' : '保存失败，请重试';
       return;
     }
     this.preview = null;
     this.refresh();
-    this.notice = '已解锁' + theme.name;
+    this.notice = '已解锁' + theme.name+(this.slot?NAMES[this.slot]:'');
     playSfx('dress_up');
   }
 
@@ -198,14 +198,14 @@ class DecorPage extends BasePage {
       box(ctx,x-size/2-2,y-size-2,size+4,size+6,4,'#FFF2CA');
       ctx.drawImage(this.images.photo,x-size/2,y-size,size,size);
     }
-    const hint = this.notice || (preview ? '解锁整套 · ' + (this.slot ? '只换上' + NAMES[this.slot] : '换上全部家具') :
+    const hint = this.notice || (preview ? (this.slot ? '单买' + NAMES[this.slot]+' · 套装自动抵扣' : '解锁剩余家具 · 换上整套') :
       this.slot ? '正在搭配' + NAMES[this.slot] + ' · 选择下方风格' :
         guest ? guest.name + '喜欢' + STYLES[guest.style] + NAMES[guest.slot] : '点家具单独搭配，或直接换整套');
     box(ctx,0,cellY-labelH,w,h-cellY+labelH+30,24,base);
     text(hint,mid,cellY-labelH/2,small?12:14,'#FFF0C3');
     const tw = (width - gap*2)/3;
     THEMES.forEach((theme,i) => {
-      const owned = this.decor.owned.includes(theme.id);
+      const owned = !priceFor(this.decor,theme,this.slot);
       const active = this.slot ? slots[this.slot] === theme.id : SLOTS.every(key => slots[key] === theme.id);
       const x = left+i*(tw+gap);
       const pal = palettes[theme.id];
@@ -213,7 +213,7 @@ class DecorPage extends BasePage {
       box(ctx,x+3,themeY+3,tw-6,themeH-6,12,pal.wall);
       const ink = theme.id==='night'?'#FFFFFF':pal.ink;
       text(theme.name,x+tw/2,themeY+themeH*.34,small?14:16,ink);
-      text(owned ? (active?'✓ 使用中':'换上') : theme.price+' 金币',x+tw/2,themeY+themeH*.71,small?12:13,ink);
+      text(owned ? (active?'✓ 使用中':'换上') : priceFor(this.decor,theme,this.slot)+' 金币',x+tw/2,themeY+themeH*.71,small?12:13,ink);
       tap(x,themeY,tw,themeH,() => this.choose(theme));
     });
     [null,...SLOTS].forEach((slot,i) => {
@@ -253,7 +253,8 @@ class DecorPage extends BasePage {
       button(mid+gap/2,half,'购买 · '+preview.price+' 金币',() => this.purchase(),true);
     } else {
       const favorite = guest && guest.style === slots[guest.slot];
-      button(left,width,favorite?'去邀请'+guest.name+' ›':'去茶水间 ›',cafe,true);
+      button(left,half,'猫咪公司 ›',()=>this.app.navigateTo('company',{replace:true}),false);
+      button(mid+gap/2,half,favorite?'去邀请'+guest.name+' ›':'去茶水间 ›',cafe,true);
     }
   }
 }

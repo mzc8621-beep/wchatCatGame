@@ -11,13 +11,23 @@ function shade(hex, amount) {
   return 'rgb(' + [16,8,0].map(s => Math.min(255, Math.max(0, ((n >> s) & 255) + amount))).join(',') + ')';
 }
 
-function drawOffice(ctx, frame, slots, angle) {
+function drawOffice(ctx, frame, slots, angle, layout, guests) {
   const c = Math.cos(angle), s = Math.sin(angle);
   const rise = .46, up = .89;
   const scale = Math.min(frame.w / (10.6*c + 8.6*s + .5), frame.h / (7.6*up + (10.5*s + 8.5*c)*rise));
   const ox = frame.x + frame.w/2 - (5*c - 4*s)*scale;
   const oy = frame.y + frame.h/2 + (6.2*up - (10*s + 8*c)*rise)*scale/2;
+  let transform=null;
   function project(x,z,h) {
+    if(transform) {
+      const [name,cx,cz]=transform;
+      const [px,pz,turns]=layout[name];
+      const w=name==='desk'?7:3;
+      x-=cx;z-=cz;
+      for(let i=0;i<turns;i++) [x,z]=[-z,x];
+      x+=px+(turns%2?3:w)/2;
+      z+=pz+(turns%2?w:3)/2;
+    }
     return [ox + (x*c-z*s)*scale, oy + ((x*s+z*c)*rise-h*up)*scale];
   }
   function polygon(points, fill) {
@@ -70,7 +80,7 @@ function drawOffice(ctx, frame, slots, angle) {
   }
   const wall=palettes[slots.wall], floor=palettes[slots.floor], desk=palettes[slots.desk];
   const chair=palettes[slots.chair], bed=palettes[slots.bed];
-  const night=slots.wall==='night';
+  const night=layout?layout.night:slots.wall==='night';
   const white='#fff3d9';
   const shadow='rgba(53,22,48,.19)';
   // Plinth, individual floorboards and two inset walls.
@@ -136,6 +146,14 @@ function drawOffice(ctx, frame, slots, angle) {
   if (!night) {
     for(const z of [1.5,4.1]) face([[.16,z,.1],[.16,z+2.22,.1],[5.6,z+3.61,.1],[5.6,z+1.39,.1]],'rgba(255,255,204,.24)');
   }
+  plant(9,1.56,0,1.76);
+  const points={wall:project(5,.3,5),floor:project(5.3,6.32,.1)};
+  if(guests && guests.run){
+    block(.2,4,.12,1.75,3,.25,'#394a5f');
+    for(let i=0;i<6;i++)block(.32,4.16+i*.45,.37,1.5,.1,.04,'#93eee0');
+    points.runner=project(1.1,5.5,.45);
+  }
+  function drawDesk(){
   // Desk, drawers, monitor and stationery.
   oval(5,1.92,.1,3.64,1.57,shadow);
   for(const x of [2.06,7.58]) for(const z of [.62,2.38]) block(x,z,0,.26,.26,2.03,desk.timber);
@@ -167,7 +185,9 @@ function drawOffice(ctx, frame, slots, angle) {
     ctx.fillStyle=light;
     ctx.fillRect(lx-3*scale,ly-3*scale,6*scale,6*scale);
   }
-  plant(9,1.56,0,1.76);
+
+  }
+  function drawChair(){
   // Upholstered swivel chair.
   oval(4.22,4.08,.12,1.27,1.03,shadow);
   block(4.13,4,.19,.26,.26,1.05,chair.ink);
@@ -181,11 +201,14 @@ function drawOffice(ctx, frame, slots, angle) {
   for(const x of [3.6,4.9]) ball(x,4.79,2.86,.29,chair.fabric,1.25);
   oval(4.25,5.46,2.43,.33,.23,chair.light,'wall');
   for(let i=-1;i<=1;i++) oval(4.25+i*.26,5.43,2.8-Math.abs(i)*.1,.1,.12,chair.light,'wall');
+  }
+  function drawBed(){
   // Pet bed and sleeping kitten.
   oval(8.3,5.67,.06,1.51,1.28,shadow);
   ball(8.3,5.65,.48,1.39,bed.fabric,.54);
   oval(8.3,5.65,.88,1.27,1.12,bed.light);
   oval(8.3,5.65,.9,1.04,.9,bed.timber);
+  if(guests && !guests.sleep)return;
   ball(8.61,5.39,1.06,.69,'#ffad55',.72);
   const [hx,hy]=project(7.95,5.9,1.29);
   for(const sign of [-1,1]) {
@@ -210,8 +233,25 @@ function drawOffice(ctx, frame, slots, angle) {
   ctx.fill();
   polygon([[-.078,.07],[.078,.07],[0,.15]],'#743325');
   ctx.restore();
-  return { wall: project(5,.3,5), floor: project(5.3,6.32,.1), desk: project(5,1.4,3.4),
-    chair: project(4.25,5,2), bed: project(8.3,5.6,1) };
+  }
+  const parts=[['desk',5,1.7,3.4,drawDesk],['chair',4.25,4.5,2,drawChair],['bed',8.3,5.65,1,drawBed]];
+  function depth([name,x,z]){
+    if(layout) {
+      const [a,b,r]=layout[name];
+      x=a+1.5+(name==='desk'&&r%2===0?2:0);
+      z=b+1.5+(name==='desk'&&r%2===1?2:0);
+    }
+    return x*s+z*c;
+  }
+  if(layout)parts.sort((a,b)=>depth(a)-depth(b));
+  for(const part of parts){
+    const [name,x,z,h,draw]=part;
+    if(layout)transform=part;
+    points[name]=project(x,z,h);
+    draw();
+    transform=null;
+  }
+  return points;
 }
 
 function shadeHex(hex, delta) {

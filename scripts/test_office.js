@@ -63,13 +63,14 @@ for (const [w,h,top,bottom] of [[320,568,20,568],[375,667,20,667],[390,844,47,81
   assert(!readDecor().owned.includes('night'));
   fail = false;
   tap(page,page.touchables.at(-1));
-  assert.strictEqual(readCoins(),110);
+  assert.strictEqual(readCoins(),334);
   assert.strictEqual(readDecor().slots.bed,'night');
   assert.strictEqual(readDecor().slots.desk,'wood');
-  assert(!purchaseTheme('night'));
+  assert(readDecor().pieces.includes('night/bed'));
+  page.slot=null;
   tap(page,page.touchables[3]);
   tap(page,page.touchables.at(-1));
-  assert.strictEqual(readCoins(),110);
+  assert.strictEqual(readCoins(),334);
   assert(!readDecor().owned.includes('plant'));
   tap(page,page.touchables.at(-2));
   assert.strictEqual(page.preview,null);

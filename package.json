@@ -1,11 +1,11 @@
 {
   "name": "dont-let-cats-leave-work",
-  "version": "0.9.0",
+  "version": "1.0.0",
   "private": true,
-  "description": "别让猫猫下班 · 猫咪员工故事",
+  "description": "别让猫猫下班 · 猫咪公司",
   "scripts": {
     "check": "node scripts/check.js",
-    "test": "node scripts/test_engine.js && node scripts/test_match_layout.js && node scripts/test_daily_shift.js && node scripts/test_review.js && node scripts/test_night.js && node scripts/test_cafe.js && node scripts/test_duel.js && node scripts/test_rank.js && node scripts/test_result.js && node scripts/test_shop.js && node scripts/test_collection.js && node scripts/test_checkin.js && node scripts/test_office.js && node scripts/test_puzzles.js && node scripts/test_endless.js && node scripts/test_stories.js",
+    "test": "node scripts/test_engine.js && node scripts/test_match_layout.js && node scripts/test_daily_shift.js && node scripts/test_review.js && node scripts/test_night.js && node scripts/test_cafe.js && node scripts/test_duel.js && node scripts/test_rank.js && node scripts/test_result.js && node scripts/test_shop.js && node scripts/test_collection.js && node scripts/test_checkin.js && node scripts/test_office.js && node scripts/test_puzzles.js && node scripts/test_endless.js && node scripts/test_stories.js && node scripts/test_company.js",
     "audit:daily": "node scripts/test_daily_shift.js 90",
     "audit:endless": "node scripts/test_endless.js 100",
     "audit": "node scripts/audit_levels.js",
