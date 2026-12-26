@@ -1,29 +1,35 @@
 const BasePage = require('./base');
 const LEVELS = require('../data/levels');
-const { loadImages } = require('../core/assets');
+const { readProgress } = require('../core/progress');
+const { loadImages, resolveSrc } = require('../core/assets');
 const { ensurePacks } = require('../core/packs');
-const { EXTRA_ASSET_PATHS, formatClock } = require('../data/extra-assets');
 const { KIT_ASSET_PATHS } = require('../data/kit-assets');
-const { readDaily } = require('../core/progress');
-const { todayKey, weekdayName } = require('../data/daily');
-const { playSfx } = require('../core/audio');
+const { CAT_SPRITE_KEY } = require('../data/match-assets');
+const { todayKey, shiftFor, buildDailyLevel } = require('../data/daily');
+const MatchSave = require('../core/match-save');
+const duel = require('../core/duel');
 
 class ChallengePage extends BasePage {
   constructor(app, query) {
     super(app, query);
     this.alive = true;
-    this.ready = false;
     this.images = {};
+    const saved = MatchSave.read('challenge');
+    this.max = Math.min(readProgress().unlocked, LEVELS.length);
+    this.invited = !!(this.query.seed || this.query.levelId);
+    this.route = duel.invite(this.query) || { mode: 'challenge', levelId: this.max };
+    if (!this.invited && saved && MatchSave.snapshotOk(saved.snapshot) && LEVELS[saved.levelId - 1]) {
+      this.route = { mode: 'challenge', levelId: saved.levelId, target: saved.target };
+    }
   }
 
   onLoad() {
-    const { windowWidth: w, windowHeight: h } = this.app.systemInfo;
-    this.layout = { w, h };
-    ensurePacks(['kit', 'extra']).then(() => loadImages({
-      daily_detail: EXTRA_ASSET_PATHS.daily_detail,
-      star: KIT_ASSET_PATHS.star,
-      empty: KIT_ASSET_PATHS.empty,
-    })).then((images) => {
+    if (this.route.seed) this.dailyLevel = buildDailyLevel(this.route.seed);
+    const paths = {};
+    Object.keys(CAT_SPRITE_KEY).forEach(type => {
+      paths[type] = KIT_ASSET_PATHS['portrait_' + CAT_SPRITE_KEY[type]];
+    });
+    ensurePacks(['kit']).then(() => loadImages(paths)).then(images => {
       if (!this.alive) return;
       this.images = images;
       this.ready = true;
@@ -35,100 +41,144 @@ class ChallengePage extends BasePage {
     });
   }
 
-  onResize() {
-    this.layout = {
-      w: this.app.systemInfo.windowWidth,
-      h: this.app.systemInfo.windowHeight,
-    };
-  }
+  onUnload() { this.alive = false; }
 
-  invite() {
-    const seed = this.query.seed || '';
-    const levelId = parseInt(this.query.levelId || '0', 10);
-    if (/^\d{8}$/.test(seed)) {
-      return { mode: 'daily', seed, title: '好友发来今日挑战' };
-    }
-    if (levelId && LEVELS.some((level) => level.id === levelId)) {
-      return { mode: 'challenge', levelId, title: '好友发来同一关' };
-    }
-    return null;
-  }
-
-  onTouchEnd(event) {
-    const touch = event.changedTouches && event.changedTouches[0];
-    if (!touch) return;
-    const x = touch.clientX;
-    const y = touch.clientY;
-    if (this.backBtn && x >= this.backBtn.x && x <= this.backBtn.x + this.backBtn.w && y >= this.backBtn.y && y <= this.backBtn.y + this.backBtn.h) {
+  start() {
+    if (!duel.invite(this.route)) {
       this.app.navigateTo('daily', { replace: true });
       return;
     }
-    if (this.startBtn && x >= this.startBtn.x && x <= this.startBtn.x + this.startBtn.w && y >= this.startBtn.y && y <= this.startBtn.y + this.startBtn.h) {
-      playSfx('click');
-      const invite = this.invite();
-      if (invite && invite.mode === 'daily') {
-        this.app.navigateTo('game', { query: { mode: 'daily', seed: invite.seed }, replace: true });
-        return;
-      }
-      if (invite && invite.mode === 'challenge') {
-        this.app.navigateTo('game', { query: { mode: 'challenge', levelId: invite.levelId }, replace: true });
-        return;
-      }
-      this.app.navigateTo('game', { query: { mode: 'daily' }, replace: true });
-    }
+    this.app.navigateTo('game', { query: { ...this.route }, replace: true });
+  }
+
+  sharePayload() {
+    return { ...duel.share(this.route, duel.best(this.route)), imageUrl: resolveSrc(KIT_ASSET_PATHS.share) };
   }
 
   render(ctx) {
-    const { w, h } = this.layout;
-    ctx.fillStyle = '#F6E7D4';
+    this.clearTouchables();
+    const { windowWidth: w, windowHeight: h, safeArea = {} } = this.app.systemInfo;
+    const top = (safeArea.top || 0) + 4;
+    const k = Math.min(1.34, ((safeArea.bottom || h) - top - 8) / 600);
+    const y = v => top + k * v;
+    const mid = w / 2;
+    const width = Math.min(408, w - 32);
+    const x = mid - width / 2;
+    const ink = '#36294E';
+    const paper = '#FFF7E5';
+    const gold = '#FFD074';
+    const text = (str, cx, v, size, color = ink) =>
+      this.drawText(ctx, str, cx, y(v), { size, bold: true, color });
+    const box = (left, v, bw, bh, fill, r = 18) => {
+      ctx.fillStyle = fill;
+      ctx.beginPath();
+      ctx.roundRect(left, y(v), bw, bh * k, r);
+      ctx.fill();
+    };
+    const tap = (left, v, bw, bh, onTap) => {
+      const b = { x: left, y: y(v), w: bw, h: bh * k, onTap };
+      this.addTouchable(b);
+      return b;
+    };
+    const daily = this.route.mode === 'daily';
+    const level = LEVELS[this.route.levelId - 1];
+    const best = duel.best(this.route);
+    const expired = daily && this.route.seed !== todayKey();
+    const saved = MatchSave.read(this.route.mode);
+    const resume = MatchSave.matches(saved, this.route.mode, level, this.route.seed);
+    const replacing = !daily && !resume && saved && MatchSave.snapshotOk(saved.snapshot);
+    ctx.fillStyle = '#26224A';
     ctx.fillRect(0, 0, w, h);
-    this.backBtn = { x: 16, y: 18, w: 64, h: 32 };
-    this.drawText(ctx, '返回', 48, 34, { size: 14, bold: true });
-    this.drawText(ctx, '好友挑战', w / 2, 36, { size: 22, bold: true });
-    if (!this.ready) {
-      this.drawText(ctx, '正在准备同一张图...', w / 2, h / 2, { size: 16, bold: true });
+    if (this.picker) {
+      const start = this.picker;
+      const end = Math.min(start + 14, this.max);
+      text('‹ 返回', x + 26, 21, 15, paper);
+      tap(x, 0, 64, 44, () => { this.picker = 0; });
+      text('选择比拼关卡', mid, 21, 17, paper);
+      text('同关比拼最佳步数', mid, 75, 15, gold);
+      const bw = (width - 16) / 3;
+      for (let id = start; id <= end; id++) {
+        const left = x + (id - start) % 3 * (bw + 8);
+        const v = 110 + Math.floor((id - start) / 3) * 81;
+        const score = duel.best({ levelId: id });
+        box(left, v, bw, 73, id === this.route.levelId ? gold : paper);
+        text('第 ' + id + ' 关', left + bw / 2, v + 23, 15);
+        text(score ? score + ' 步' : '未通关', left + bw / 2, v + 50, 12, '#735A69');
+        tap(left, v, bw, 73, () => {
+          this.route = { mode: 'challenge', levelId: id };
+          this.picker = 0;
+          this.confirm = false;
+        });
+      }
+      text(Math.ceil(start / 15) + ' / ' + Math.ceil(this.max / 15), mid, 556, 14, paper);
+      if (start > 1) {
+        text('‹ 上一页', x + 45, 556, 15, gold);
+        tap(x, 530, 90, 52, () => { this.picker -= 15; });
+      }
+      if (end < this.max) {
+        text('下一页 ›', w - x - 45, 556, 15, gold);
+        tap(w - x - 90, 530, 90, 52, () => { this.picker += 15; });
+      }
       return;
     }
-
-    const invite = this.invite();
-    const key = (invite && invite.seed) || todayKey();
-    const daily = readDaily();
-    const panelW = Math.min(w * 0.86, 340);
-    const panelH = panelW * 0.72;
-    const panel = { x: (w - panelW) / 2, y: 80, w: panelW, h: panelH };
-    if (this.images.daily_detail) ctx.drawImage(this.images.daily_detail, panel.x, panel.y, panel.w, panel.h);
-    else this.drawPanel(ctx, { ...panel, radius: 24 });
-
-    this.drawText(ctx, invite ? invite.title : '把今日图发给好友', w / 2, panel.y + panel.h * 0.42, {
-      size: 16,
-      bold: true,
+    text('‹ 返回', x + 26, 21, 15, paper);
+    tap(x, 0, 64, 44, () => this.app.navigateTo('daily', { replace: true }));
+    text('好友挑战', mid, 21, 19, paper);
+    box(x, 57, width, 216, '#494080', 24);
+    text(daily ? '今日 · ' + shiftFor(this.route.seed).name : '第 ' + level.id + ' 关', mid, 89, 23, gold);
+    const cats = (daily ? this.dailyLevel : level).cats.map(cat => cat.type);
+    const size = Math.min((width - 32) / cats.length, 104 * k);
+    cats.forEach((type, i) => {
+      const cx = mid + (i - (cats.length - 1) / 2) * size;
+      const img = this.images[type];
+      if (!img) return;
+      const scale = size / Math.max(img.width, img.height);
+      ctx.drawImage(img, cx - img.width * scale / 2, y(211) - img.height * scale, img.width * scale, img.height * scale);
     });
-    this.drawText(ctx, `${key.slice(4, 6)}月${key.slice(6)}日 · ${weekdayName(key)}`, w / 2, panel.y + panel.h * 0.54, {
-      size: 14,
-    });
-    this.drawText(ctx, '同一天所有人打同一张图，比步数和时间', w / 2, panel.y + panel.h * 0.64, {
-      size: 12,
-      color: '#8B6A5E',
-    });
-    if (daily.key === key && daily.cleared) {
-      this.drawText(ctx, `我的最佳 ${daily.bestMoves} 步 · ${formatClock(daily.bestMs)}`, w / 2, panel.y + panel.h * 0.74, {
-        size: 13,
-        bold: true,
+    text(daily ? '今天有效 · 每日成绩同步记录' : level.name.replace(/^.*?[：:]/, ''), mid, 233, 16, paper);
+    if (!this.invited) {
+      text('换关', mid + 76, 89, 12, paper);
+      tap(mid - 80, 61, 170, 52, () => {
+        this.picker = Math.floor((Math.min(this.max, level.id) - 1) / 15) * 15 + 1;
       });
-    } else {
-      this.drawText(ctx, '我还没打过这张图', w / 2, panel.y + panel.h * 0.74, { size: 13, color: '#8B6A5E' });
+      [-1, 1].forEach(dir => {
+        const next = Math.min(this.max, level.id + dir);
+        if (next < 1 || next === level.id || (dir > 0 && next < level.id)) return;
+        const cx = mid + dir * (width / 2 - 30);
+        text(dir < 0 ? '‹' : '›', cx, 87, 31, gold);
+        tap(cx - 24, 61, 48, 52, () => {
+          this.route = { mode: 'challenge', levelId: next };
+          this.confirm = false;
+        });
+      });
     }
-
-    this.startBtn = { x: w / 2 - 90, y: panel.y + panel.h + 20, w: 180, h: 40 };
-    this.drawButton(ctx, {
-      ...this.startBtn,
-      text: invite ? '接受挑战' : '先打今日图',
-      fontSize: 15,
+    box(x, 259, width, 184, paper, 22);
+    const offset = width * 0.24;
+    text('好友成绩', mid - offset, 289, 13, '#735A69');
+    text('我的最佳', mid + offset, 289, 13, '#735A69');
+    text(this.route.target ? this.route.target + ' 步' : '待应战', mid - offset, 324, 22);
+    text(best ? best + ' 步' : '未通关', mid + offset, 324, 22, '#13705E');
+    text('VS', mid, 315, 14, '#B26832');
+    box(x + 18, 352, width - 36, 2, '#EBD8BA', 1);
+    text('围住全部猫咪，步数少的一方获胜', mid, 377, 14);
+    text(daily ? '同一天同一张图 · 每局一次提示' : '只用关卡道具 · 无提示 · 不推进主线', mid, 408, 13, '#735A69');
+    const warning = this.confirm && replacing ? '将替换第 ' + saved.levelId + ' 关的好友局进度' :
+      (resume ? '已走 ' + saved.snapshot.turn + ' 步，继续上次的对局' : '成绩仅供好友比拼，不影响排行榜');
+    text(expired ? '邀请已过期，请重新选择今日挑战' : warning, mid, 465, 13, gold);
+    box(x, 491, width, 50, '#B85935', 24);
+    box(x, 486, width, 50, gold, 24);
+    text(expired ? '返回每日挑战' : this.confirm ? '确认替换并开局' : resume ? '继续挑战' : this.invited ? '接受挑战' : '开始比拼', mid, 511, 18);
+    this.startBtn = tap(x, 486, width, 52, () => {
+      if (replacing && !this.confirm) this.confirm = true;
+      else this.start();
     });
-    this.drawText(ctx, '也可以在结算页把本关发给好友', w / 2, this.startBtn.y + 58, {
-      size: 12,
-      color: '#8B6A5E',
-    });
+    if (!expired) {
+      text(this.confirm ? '取消' : best ? '发出我的最佳成绩  ›' : '邀请好友来挑战  ›', mid, 572, 15, paper);
+      tap(x, 550, width, 45, () => {
+        if (this.confirm) this.confirm = false;
+        else if (wx.shareAppMessage) wx.shareAppMessage(this.sharePayload());
+      });
+    }
   }
 }
 

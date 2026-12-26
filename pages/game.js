@@ -26,6 +26,7 @@ const { calcStars, defaultStarCuts } = require('../core/stars');
 const { buildDailyLevel } = require('../data/daily');
 const { shouldShow, markDone, stepsOf, currentStep } = require('../core/tutorial');
 const { pendingBriefing, markBriefing } = require('../core/briefing');
+const duel = require('../core/duel');
 const MatchSave = require('../core/match-save');
 const { peekMatchBonus, readInventory, consumeItem, addItem } = require('../core/inventory');
 const { hasMercyBox, consumeMercyBox, startNotice } = require('../core/easter');
@@ -125,13 +126,20 @@ class GamePage extends BasePage {
     };
     const saved = MatchSave.read(this.mode);
     let canResume = MatchSave.matches(saved, this.mode, this.level, this.query.seed)
-      && (saved.snapshot.turn || 0) > 0;
+      && (saved.snapshot.turn > 0 || saved.snapshot.undoUsed > 0);
     if (canResume && !this.engine.importState(saved.snapshot)) {
       canResume = false;
       this.engine = new GameEngine(this.level);
     }
     if (canResume) {
+      if (MatchSave.restoreTurns(this.engine, saved.turns) && saved.refund && this.personal) {
+        this.poolBeforeUndo = saved.refund.pool;
+        this.lastSpend = saved.refund.source;
+        this.lastSpendKind = saved.refund.kind;
+      }
       this.playMs = saved.playMs || 0;
+      this.freeHint = this.mode === 'challenge' ? 0 : (saved.freeHint || 0);
+      if (!this.expiredDaily && !this.query.target && saved.target) this.query.target = saved.target;
       this.extras = saved.extras || this.extras;
       this.levelQuota = saved.levelQuota || this.levelQuota;
       this.pool = saved.pool || this.pool;
@@ -166,7 +174,7 @@ class GamePage extends BasePage {
         }
       } else {
         this.notice = this.level.shift ? this.level.shift.tip : startNotice();
-        this.freeHint = 1;
+        this.freeHint = this.mode === 'challenge' ? 0 : 1;
       }
       this.playMs = 0;
     }
@@ -176,7 +184,9 @@ class GamePage extends BasePage {
     if (this.level.medalMoves && this.personal && !canResume) {
       this.notice = `金章目标：${this.level.medalMoves} 步内三星通关`;
     }
+    if (this.query.target) this.notice = `好友用了 ${this.query.target} 步，试试更少步围住它们`;
     if (this.expiredDaily) {
+      delete this.query.target;
       this.notice = '这场挑战已结束，已换成今天的图';
     }
     this.startedAt = Date.now();
@@ -257,7 +267,7 @@ class GamePage extends BasePage {
       if (this.engine && this.engine.status !== 'playing') MatchSave.clear(this.mode);
       return;
     }
-    if ((this.engine.turn || 0) <= 0 && !(this.engine.playerBlocks && this.engine.playerBlocks.size)) {
+    if (!this.engine.undoUsed && (this.engine.turn || 0) <= 0 && !(this.engine.playerBlocks && this.engine.playerBlocks.size)) {
       return;
     }
     this.commitPersonalCosts();
@@ -267,11 +277,17 @@ class GamePage extends BasePage {
       levelId: this.level.id,
       seed: this.level.dailyKey || this.query.seed || '',
       playMs: this.playMs,
+      target: this.query.target || 0,
+      freeHint: this.freeHint || 0,
       extras: this.extras,
       levelQuota: this.levelQuota,
       pool: this.pool,
       costsCommitted: !!this.costsCommitted,
       trayHasSteel: !!this.trayHasSteel,
+      turns: MatchSave.saveTurns(this.engine),
+      refund: this.poolBeforeUndo && this.personal ? {
+        pool: this.poolBeforeUndo, source: this.lastSpend, kind: this.lastSpendKind,
+      } : null,
       snapshot: this.engine.exportState(),
     });
   }
@@ -831,6 +847,7 @@ class GamePage extends BasePage {
     this.notice = result.ok ? (result.bonus || '') : result.reason;
     if (result.ok) {
       this.lastSpend = '';
+      this.poolBeforeUndo = null;
       if (this.selectedTool === 'fish' || this.selectedTool === 'coffee' || this.selectedTool === 'steel') {
         this.poolBeforeUndo = poolBefore;
         this.lastSpend = this.spendExtra(this.selectedTool);
@@ -865,14 +882,19 @@ class GamePage extends BasePage {
       this.lastReward = { coins: 0, achievements: [] };
       return;
     }
-    if (this.mode !== 'challenge') this.engine.personality.save();
+    if (this.mode === 'challenge') {
+      if (this.engine.status === 'won') duel.record(this.level.id, this.engine.turn);
+      this.lastReward = { coins: 0, achievements: [] };
+      return;
+    }
+    this.engine.personality.save();
     const escaped = this.engine.cats.filter((cat) => cat.escaped).length;
     let coins = 0;
     let stars = 0;
     if (this.engine.status === 'won') {
       stars = calcStars(this.engine, this.level);
       const types = this.engine.cats.map(cat => cat.type);
-      if (this.mode !== 'challenge') unlockCats(types);
+      unlockCats(types);
       if (this.mode !== 'daily' || this.level.dailyKey === todayKey()) {
         this.friendReward = require('../core/cafe').matchBond(types, this.mode);
       }
@@ -949,7 +971,8 @@ class GamePage extends BasePage {
         failReview: this.engine.status === 'won' ? '' : this.failReview(),
         coins: this.lastReward.coins || 0,
         elapsed: Math.max(0, Math.round(this.playMs / 1000)),
-        bestMoves: this.mode === 'trial' ? 0 : this.mode === 'daily'
+        target: this.query.target,
+        bestMoves: this.mode === 'trial' ? 0 : this.mode === 'challenge' ? duel.best(this.query) : this.mode === 'daily'
           ? (readDaily().bestMoves || 0)
           : bestMovesOf(readProgress(), this.level.id),
         badge: (this.lastReward.achievements[0] && this.lastReward.achievements[0].title) || '',
@@ -1001,25 +1024,28 @@ class GamePage extends BasePage {
     this.hoverCell = cell;
     this.forecast = null;
     if (!cell) return;
-    const copy = new GameEngine(this.level, { simulate: true });
-    copy.restore(this.engine.capture());
-    const result = this.applyTool(copy, cell.row, cell.col);
-    let text = result.reason;
-    if (result.ok) {
-      const moved = copy.cats.filter((cat, i) =>
-        cat.row !== this.engine.cats[i].row || cat.col !== this.engine.cats[i].col);
-      if (copy.status === 'won') text = '这一步能围住所有猫！';
-      else if (copy.status === 'lost') text = copy.cats.some(cat => cat.escaped)
-        ? '有猫会逃走，滑出棋盘取消' : '纸箱会耗尽，滑出棋盘取消';
-      else text = result.bonus || (moved.length ? '圆圈是猫的落点，滑出棋盘取消' : '猫咪原地不动，滑出棋盘取消');
-      const linked = result.bonus && this.level.shift.kind === 'pair'
-        ? this.engine.activeTiles().find(other => (other.row !== cell.row || other.col !== cell.col)
-          && copy.playerBlocks.has(`${other.row},${other.col}`))
-        : null;
-      this.forecast = { text, moved, linked, status: copy.status };
-    } else {
-      this.forecast = { text, moved: [], status: 'invalid' };
+    const engine = this.engine;
+    const tool = this.selectedTool;
+    const { row, col } = cell;
+    const check = engine.canPlaceOn(row, col);
+    let reason = check.reason;
+    let linked = null;
+    if (check.ok) {
+      if (tool === 'box' && !engine.obstaclesLeft) reason = '纸箱用完了';
+      if (tool === 'fish' && engine.fish && !engine.fish.eaten) reason = '场上已经有小鱼干了';
+      if (tool !== 'box' && !engine[tool + 'Count']) reason = '该道具已用完';
+      if (!reason && tool === 'box' && this.level.shift && this.level.shift.kind === 'pair') {
+        const tiles = engine.activeTiles();
+        if (tiles.some(t => t.row === row && t.col === col)) {
+          linked = tiles.find(t => (t.row !== row || t.col !== col) && engine.canPlaceOn(t.row, t.col).ok);
+        }
+      }
     }
+    const label = { box: '纸箱', steel: '加固箱', fish: '小鱼干', coffee: '咖啡' }[tool];
+    this.forecast = {
+      valid: !reason, linked,
+      text: reason || (linked ? '联动放两箱，滑出棋盘取消' : '松手放' + label + '，滑出棋盘取消'),
+    };
   }
 
   applyTool(engine, row, col) {
@@ -1610,7 +1636,7 @@ class GamePage extends BasePage {
     }
     if (this.engine.activeTiles().length) return { text: this.level.shift.tip, icon: this.images.tool };
     if (this.level.boosts) return { text: '紫色箭头多走一格，黑闪多走两格', icon: this.images.fx_bolt };
-    return { text: '按住预判猫咪落点，松手放箱', icon: this.images.tool };
+    return { text: '按住选格，松手放箱，滑出取消', icon: this.images.tool };
   }
 
   hintIconForNotice() {
@@ -1822,7 +1848,7 @@ class GamePage extends BasePage {
       ? `大厂 ${this.level.id}`
       : `第 ${this.level.id} 关`;
     if (this.mode === 'daily') return '今日挑战';
-    if (this.mode === 'challenge') return '好友挑战';
+    if (this.mode === 'challenge') return '比拼 ' + this.level.id;
     if (this.level.boss) return `${chapterTitle}`;
     return chapterTitle;
   }
@@ -1839,7 +1865,7 @@ class GamePage extends BasePage {
     const upcoming = this.engine.eventsOn && eventNames[this.engine.eventKindAt(this.engine.turn + untilEvent)];
     const labels = [
       this.level.medalMoves && this.personal ? `金章 ${this.engine.turn}/${this.level.medalMoves} 步` : `已走 ${this.engine.turn} 步`,
-      `三星留 ${target} 箱`,
+      this.query.target ? `好友 ${this.query.target} 步` : `三星留 ${target} 箱`,
       this.engine.eventsOn ? `${untilEvent} 步后${upcoming || '事件'}` : `剩余 ${this.engine.obstaclesLeft} 箱`,
     ];
     const width = Math.min(324, w - 46);
@@ -1881,6 +1907,11 @@ class GamePage extends BasePage {
 
   useHint() {
     if (this.animating || this.paused || this.engine.status !== 'playing') return;
+    if (this.mode === 'challenge') {
+      this.notice = '同关比拼不提供提示';
+      this.app.render();
+      return;
+    }
     const cell = this.recommendCell();
     if (!cell) {
       this.notice = '暂时没找到安全落点，本次不扣次数';
@@ -1900,6 +1931,7 @@ class GamePage extends BasePage {
     } else {
       this.freeHint -= 1;
     }
+    this.persistMatch();
     this.hintCell = cell;
     this.hintUntil = Date.now() + 4000;
     this.notice = '试试发光的格子';
@@ -2104,20 +2136,9 @@ class GamePage extends BasePage {
   }
 
   drawHoverCell(ctx, row, col, boardX, boardY, cell) {
-    const valid = this.forecast && this.forecast.status !== 'invalid';
-    const danger = !valid || this.forecast.status === 'lost';
+    const valid = this.forecast && this.forecast.valid;
     ctx.save();
-    if (this.forecast) this.forecast.moved.forEach(cat => {
-      ctx.beginPath();
-      ctx.arc(boardX + (cat.col + 0.5) * cell, boardY + (cat.row + 0.5) * cell, cell * 0.29, 0, Math.PI * 2);
-      ctx.strokeStyle = '#FFFFFF';
-      ctx.lineWidth = 6;
-      ctx.stroke();
-      ctx.strokeStyle = cat.escaped ? '#CF4129' : '#137F76';
-      ctx.lineWidth = 3;
-      ctx.stroke();
-    });
-    ctx.fillStyle = !danger ? 'rgba(255, 196, 72, 0.38)' : 'rgba(196, 90, 42, 0.32)';
+    ctx.fillStyle = valid ? 'rgba(255, 196, 72, 0.38)' : 'rgba(196, 90, 42, 0.32)';
     ctx.fillRect(boardX + col * cell + 2, boardY + row * cell + 2, cell - 4, cell - 4);
     if (!valid) {
       this.drawText(ctx, '×', boardX + col * cell + cell / 2, boardY + row * cell + cell / 2, {
@@ -2125,6 +2146,9 @@ class GamePage extends BasePage {
         bold: true,
         color: '#C45A2A',
       });
+    } else if (this.selectedTool === 'fish' || this.selectedTool === 'coffee') {
+      const icon = this.images[this.selectedTool + '_tool'];
+      if (icon) this.drawCentered(ctx, icon, boardX + (col + 0.5) * cell, boardY + (row + 0.5) * cell, cell * 0.7);
     } else if ((this.selectedTool === 'box' && this.images.box) || (this.selectedTool === 'steel' && (this.images.steel_box || this.images.box))) {
       ctx.globalAlpha = 0.55;
       const preview = this.selectedTool === 'steel' ? (this.images.steel_box || this.images.box) : this.images.box;

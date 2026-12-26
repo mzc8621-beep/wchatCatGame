@@ -1,3 +1,4 @@
+const duel = require('../core/duel');
 const BasePage = require('./base');
 const { chapterOf } = require('../data/chapters');
 const LEVELS = require('../data/levels');
@@ -99,7 +100,7 @@ class ResultPage extends BasePage {
     const safe = this.app.systemInfo.safeArea || {};
     const top = (safe.top || 0) + 40;
     const bottom = (safe.bottom || h) - 12;
-    const footer = this.review ? 116 : 120;
+    const footer = this.review ? (this.mode === 'challenge' || this.query.target ? 164 : 116) : 128;
     const popupW = Math.min(w * 0.82, (bottom - top - footer) * image.width / image.height);
     const popupH = popupW * (image.height / image.width);
     this.popup = {
@@ -138,6 +139,9 @@ class ResultPage extends BasePage {
   }
 
   scoreLine() {
+    if (this.mode === 'campaign' || this.status !== 'won') {
+      return this.mode === 'daily' ? '今日挑战 · 一起来围猫' : `第 ${this.levelId} 关 · 同关比拼`;
+    }
     const sec = Math.max(0, this.elapsed || 0);
     if (this.mode === 'daily') return `今日挑战 · ${this.moves} 步 · ${sec} 秒`;
     const shown = this.levelId > 50 ? `${chapterOf(this.levelId).name} ${this.levelId}` : `第 ${this.levelId} 关`;
@@ -145,21 +149,9 @@ class ResultPage extends BasePage {
   }
 
   sharePayload(imageUrl) {
-    const fallback = resolveSrc(KIT_ASSET_PATHS.share);
-    if (this.mode === 'daily') {
-      return {
-        title: `今日挑战我用了 ${this.moves} 步，你行吗？`,
-        query: `seed=${this.seed || todayKey()}`,
-        imageUrl: imageUrl || fallback,
-      };
-    }
-    return {
-      title: this.status === 'won'
-        ? `我用 ${this.moves} 步抓住了这群猫，你行吗？`
-        : (this.escaped ? `这只猫已经从我手里逃走了 ${this.escaped} 次，你来试试？` : '纸箱用完了，你来试试？'),
-      query: `levelId=${this.levelId}`,
-      imageUrl: imageUrl || fallback,
-    };
+    const route = { mode: this.mode, levelId: this.levelId, seed: this.seed };
+    const moves = this.status === 'won' && ['daily', 'challenge'].includes(this.mode) ? this.moves : 0;
+    return { ...duel.share(route, moves), imageUrl: imageUrl || resolveSrc(KIT_ASSET_PATHS.share) };
   }
 
   composeShare(done) {
@@ -218,11 +210,15 @@ class ResultPage extends BasePage {
     if (this.inRect(x, y, this.actionBtn)) {
       playSfx('click');
       if (this.mode === 'daily') {
-        this.app.navigateTo('game', { query: { mode: 'daily', seed: this.seed }, replace: true });
+        if (this.seed !== todayKey()) {
+          this.app.navigateTo('daily', { replace: true });
+          return;
+        }
+        this.app.navigateTo('game', { query: { mode: 'daily', seed: this.seed, target: this.query.target }, replace: true });
         return;
       }
       if (this.mode === 'challenge' || this.mode === 'trial') {
-        this.app.navigateTo('game', { query: { levelId: this.levelId, mode: this.mode }, replace: true });
+        this.app.navigateTo('game', { query: { levelId: this.levelId, mode: this.mode, target: this.query.target }, replace: true });
         return;
       }
       if (this.status === 'won') {
@@ -502,20 +498,34 @@ class ResultPage extends BasePage {
     if (this.reviewBtn) this.drawButton(ctx, { ...this.reviewBtn, text: '逐步复盘  ›', fontSize: 16 });
     this.drawButton(ctx, { ...this.homeBtn, text: '返回首页', variant: 'secondary', fontSize: 15 });
     this.drawButton(ctx, { ...this.shareBtn, text: this.mode === 'trial' ? '夜班选关' : '发给好友', variant: 'primary', fontSize: 15 });
+    const duelResult = this.mode === 'challenge' || this.query.target;
     const stats = [];
     if (this.query.newMedal) stats.push('夜班金章');
     if (this.status === 'won' && this.coins) stats.push(`+${this.coins} 金币`);
     if (this.status === 'won' && this.bestMoves) stats.push(`最佳 ${this.bestMoves} 步`);
     if (this.status === 'won' && this.query.shortfall) stats.push(`三星还差 ${this.query.shortfall} 箱`);
-    if (stats.length) this.drawText(ctx, stats.join('  ·  '), w / 2, this.homeBtn.y + 59,
+    if (duelResult) {
+      this.drawPanel(ctx, { x: 16, y: this.homeBtn.y + 46, w: w - 32, h: this.review ? 44 : 62,
+        radius: 19, fill: '#FFF6E5', border: '#EBBA72' });
+      const line = this.status === 'won' ? duel.compare(this.moves, this.query.target)
+        : (this.query.target ? '好友 ' + this.query.target + ' 步 · 本局未围住' : '本局未围住，再试一次');
+      this.drawText(ctx, line, w / 2, this.homeBtn.y + 59, { size: 14, bold: true });
+      if (this.mode === 'challenge' && this.bestMoves) {
+        this.drawText(ctx, '同关比拼最佳 ' + this.bestMoves + ' 步', w / 2, this.homeBtn.y + 81, { size: 13 });
+      }
+    } else if (stats.length) this.drawText(ctx, stats.join('  ·  '), w / 2, this.homeBtn.y + 59,
       { size: 14, bold: true });
+    if (this.query.target && this.mode === 'daily' && this.status === 'won') {
+      const badge = this.badge ? ' · ' + this.badge : '';
+      this.drawText(ctx, stats.slice(0, 2).join(' · ') + badge, w / 2, this.homeBtn.y + 79, { size: 12, bold: true });
+    }
     const reward = this.query.friendReward;
     if (reward && reward.points) {
       const letters = reward.cards ? ` · 来信 ×${reward.cards} · 金币 +${reward.coins}` : '';
-      this.drawText(ctx, `茶水间亲密度 +${reward.points}${letters}`, w / 2, this.homeBtn.y + (this.badge ? 99 : 81),
+      this.drawText(ctx, `茶水间亲密度 +${reward.points}${letters}`, w / 2, this.homeBtn.y + (this.badge || this.query.target ? 99 : 81),
         { size: 13, color: '#166853', bold: true });
     }
-    if (this.badge) this.drawText(ctx, `成就解锁 · ${this.badge}`, w / 2, this.homeBtn.y + 81,
+    if (this.badge && !this.query.target) this.drawText(ctx, `成就解锁 · ${this.badge}`, w / 2, this.homeBtn.y + 81,
       { size: 13, bold: true });
   }
 }

@@ -59,13 +59,10 @@ game.onTouchEnd({ changedTouches: [{ clientX: 0, clientY: 0 }] });
 assert.strictEqual(game.forecast, null);
 assert.deepStrictEqual(game.engine.capture(), before);
 game.onTouchStart(tap);
-const predicted = game.forecast.moved.map(cat => [cat.id, cat.row, cat.col]);
+assert(game.forecast.valid);
+assert.deepStrictEqual(Object.keys(game.forecast).sort(), ['linked', 'text', 'valid']);
 game.onTouchEnd(tap);
 assert.strictEqual(game.engine.turn, 1);
-for (const [id, r, c] of predicted) {
-  const cat = game.engine.cats.find(item => item.id === id);
-  assert.deepStrictEqual([cat.row, cat.col], [r, c]);
-}
 
 const data = {};
 global.wx = { getStorageSync: k => data[k], setStorageSync: (k, v) => { data[k] = v; } };

@@ -11,8 +11,7 @@ const ShopPage = require('../pages/shop');
 const DecorPage = require('../pages/decor');
 const DailyPage = require('../pages/daily');
 const ChallengePage = require('../pages/challenge');
-const LEVELS = require('../data/levels');
-const { todayKey, dateFromKey } = require('../data/daily');
+const duel = require('./duel');
 const {
   playBgm,
   pauseBgm,
@@ -98,7 +97,7 @@ class App {
     const launch = this.readLaunchQuery();
     const route = this.resolveChallenge(launch);
     if (route) {
-      this.navigateTo('game', { query: route, replace: true });
+      this.navigateTo('challenge', { query: route, replace: true });
       return;
     }
     if (launch && (launch.seed || launch.levelId) && typeof wx !== 'undefined' && wx.showToast) {
@@ -108,21 +107,7 @@ class App {
   }
 
   resolveChallenge(query) {
-    if (!query) return null;
-    if (query.seed) {
-      const seed = String(query.seed);
-      if (/^\d{8}$/.test(seed) && seed === todayKey()) {
-        return { mode: 'daily', seed };
-      }
-      return null;
-    }
-    if (query.levelId) {
-      const levelId = parseInt(query.levelId, 10);
-      if (LEVELS.some((level) => level.id === levelId)) {
-        return { levelId, mode: 'challenge' };
-      }
-    }
-    return null;
+    return duel.invite(query);
   }
 
   handleShowQuery(query) {
@@ -139,9 +124,9 @@ class App {
     const sameDaily = route.mode === 'daily' && page.mode === 'daily';
     const sameChallenge = route.mode === 'challenge' && page.mode === 'challenge'
       && String(page.level && page.level.id) === String(route.levelId);
-    if (sameDaily || sameChallenge) return;
+    if ((sameDaily || sameChallenge) && page.query.target === route.target) return;
     if (page.persistMatch) page.persistMatch();
-    this.navigateTo('game', { query: route, replace: true });
+    this.navigateTo('challenge', { query: route, replace: true });
   }
 
   readLaunchQuery() {

@@ -60,7 +60,29 @@ function matches(saved, mode, level, seed) {
   return saved.id === matchId(mode, level, seed);
 }
 
+// Retain only what undo and the post-game replay need, without animation frames.
+function saveTurns(engine) {
+  return engine.history.map(({ tool, place }, index) => ({
+    tool, place, before: engine.undoStack[index],
+  }));
+}
+
+function restoreTurns(engine, turns) {
+  if (!Array.isArray(turns) || !turns.length || turns.length > engine.turn) return false;
+  const valid = turns.every((entry, i) => entry && snapshotOk(entry.before)
+    && entry.before.turn === engine.turn - turns.length + i
+    && ['box', 'fish', 'coffee', 'steel'].includes(entry.tool)
+    && Array.isArray(entry.place) && entry.place.length === 2
+    && entry.place.every(Number.isInteger) && engine.inside(...entry.place));
+  if (!valid) return false;
+  engine.history = turns.map(({ tool, place }) => ({ tool, place }));
+  engine.undoStack = turns.map(entry => entry.before);
+  return true;
+}
+
 module.exports = {
+  saveTurns,
+  restoreTurns,
   matchId,
   slotKey,
   read,

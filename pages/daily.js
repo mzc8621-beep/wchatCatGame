@@ -189,7 +189,7 @@ class DailyPage extends BasePage {
     const moves = daily.key === key && daily.cleared ? daily.bestMoves : 0;
     return {
       title: moves ? `${shiftFor(key).name}我用了 ${moves} 步，你行吗？` : `今日${shiftFor(key).name}，你能拦住这些猫吗？`,
-      query: `seed=${key}`,
+      query: require('../core/duel').share({ mode: 'daily', seed: key }, moves).query,
       imageUrl: resolveSrc(KIT_ASSET_PATHS.share),
     };
   }
