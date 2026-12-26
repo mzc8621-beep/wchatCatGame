@@ -39,7 +39,7 @@ class HomePage extends BasePage {
     const progress = readProgress();
     const saved = MatchSave.read('campaign');
     const level = saved && LEVELS.find(item => item.id === saved.levelId && item.id <= progress.unlocked);
-    const resume = level && MatchSave.matches(saved, 'campaign', level) && (saved.snapshot.turn > 0 || saved.snapshot.undoUsed > 0);
+    const resume = level && MatchSave.matches(saved, 'campaign', LEVELS.forSave(level, saved)) && (saved.snapshot.turn > 0 || saved.snapshot.undoUsed > 0);
     this.startId = resume ? level.id : currentLevelId(progress);
     this.savedTurn = resume ? saved.snapshot.turn : 0;
     this.stars = bestStarSum(progress);

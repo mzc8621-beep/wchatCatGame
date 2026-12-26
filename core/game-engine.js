@@ -57,6 +57,9 @@ class GameEngine {
     this.steelBlocks = new Set();
     this.obstaclesLeft = level.obstacles;
     this.boosts = new Set((level.boosts || []).map(([r, c]) => key(r, c)));
+    this.glass = new Set((level.glass || []).map(p => key(...p)));
+    this.gates = new Set((level.gates || []).map(p => key(...p)));
+    this.plate = level.plate && key(...level.plate);
     this.spentTiles = new Set();
     this.turn = 0;
     this.status = 'playing';
@@ -275,6 +278,8 @@ class GameEngine {
     if (this.status !== 'playing') return { ok: false, reason: '当前不可操作' };
     if (!this.inside(row, col)) return { ok: false, reason: '点错位置了' };
     const cellKey = key(row, col);
+    if (this.glass.has(cellKey)) return { ok: false, reason: '玻璃地面不能放东西' };
+    if (this.gates.has(cellKey)) return { ok: false, reason: '闸口不能放东西，用箱子压开关' };
     if (this.walls.has(cellKey)) return { ok: false, reason: '这里本来就有家具' };
     if (this.movers.some((item) => item.row === row && item.col === col)) {
       return { ok: false, reason: '移动工位不能堵' };
@@ -380,7 +385,20 @@ class GameEngine {
     return restored;
   }
 
+  plateBlocked(row, col) {
+    return this.plate === key(row,col) && this.cats.some(cat => this.gates.has(key(cat.row, cat.col)));
+  }
+
   commitAction(place, tool) {
+    const closes = (tool === 'box' || tool === 'steel') && this.plate === key(...place);
+    if (closes) {
+      // Latching shutters are permanent even if the tiger destroys the trigger box.
+      this.spentTiles.add(this.plate);
+      for (const cell of this.gates) {
+        this.playerBlocks.add(cell);
+        this.steelBlocks.add(cell);
+      }
+    }
     this.advanceCats();
     this.evaluateState();
     this.history.push({
@@ -392,7 +410,9 @@ class GameEngine {
       blocks: [...this.playerBlocks],
       status: this.status,
     });
-    return { ok: true, events: this.events.slice() };
+    const result = { ok: true, events: this.events.slice() };
+    if (closes) result.bonus = '闸门已锁定，虎哥也撞不开';
+    return result;
   }
 
   activeTiles() {
@@ -401,6 +421,7 @@ class GameEngine {
   }
 
   placeObstacle(row, col) {
+    if (this.plateBlocked(row, col)) return { ok: false, reason: '猫咪在闸口，暂时不能落闸' };
     const check = this.canPlaceOn(row, col);
     if (!check.ok) return check;
     if (this.obstaclesLeft <= 0) return { ok: false, reason: '障碍物用完了' };
@@ -467,6 +488,7 @@ class GameEngine {
   }
 
   placeSteel(row, col) {
+    if (this.plateBlocked(row, col)) return { ok: false, reason: '猫咪在闸口，暂时不能落闸' };
     const check = this.canPlaceOn(row, col);
     if (!check.ok) return check;
     if (this.steelCount <= 0) return { ok: false, reason: '加固纸箱用完了' };
@@ -1154,6 +1176,12 @@ class GameEngine {
     if (this.cats.every((cat) => this.isCatDisconnected(cat))) {
       this.status = 'won';
       this.message = '全部猫咪都被留下来了！';
+      return;
+    }
+
+    if (this.level.limit && this.turn >= this.level.limit) {
+      this.status = 'lost';
+      this.message = '围堵超时';
       return;
     }
 

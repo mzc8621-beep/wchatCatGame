@@ -2,6 +2,21 @@ const Storage = require('./storage');
 
 const ITEMS = [
   {
+    key: 'pressure', title: '快递闸门',
+    text: '箱压「压」锁全部闸门。闸口有猫不能压。',
+    test: level => !!level.plate,
+  },
+  {
+    key: 'glass', title: '玻璃连廊',
+    text: '蓝色「禁」格可通行，不能放箱或道具。',
+    test: level => !!(level.glass && level.glass.length),
+  },
+  {
+    key: 'deadline', title: '限步围堵',
+    text: '放箱或用道具各算一步，限步内围住全部猫。',
+    test: level => !!level.limit,
+  },
+  {
     key: 'boost',
     title: '夜班加速带',
     text: '停在紫色箭头上多走一格，黑闪多走两格。',

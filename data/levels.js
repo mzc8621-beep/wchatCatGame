@@ -3670,4 +3670,13 @@ const LEVELS = [
 
 const CHAPTER2 = require('./chapter2');
 
-module.exports = LEVELS.concat(CHAPTER2, require('./chapter3'));
+const puzzles = require('./office-puzzles');
+const updated = LEVELS.map(level => puzzles.find(p => p.id === level.id) || level);
+module.exports = updated.concat(CHAPTER2, require('./chapter3'));
+
+// Keep an existing pre-upgrade campaign on its own map until the player restarts.
+module.exports.forSave = (level, saved) => {
+  if (level && level.revision && saved && saved.id === 'campaign:' + level.id
+      && saved.snapshot && saved.snapshot.status === 'playing') return LEVELS[level.id - 1];
+  return level;
+};

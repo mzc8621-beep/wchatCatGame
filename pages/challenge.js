@@ -18,7 +18,7 @@ class ChallengePage extends BasePage {
     this.max = Math.min(readProgress().unlocked, LEVELS.length);
     this.invited = !!(this.query.seed || this.query.levelId);
     this.route = duel.invite(this.query) || { mode: 'challenge', levelId: this.max };
-    if (!this.invited && saved && MatchSave.snapshotOk(saved.snapshot) && LEVELS[saved.levelId - 1]) {
+    if (!this.invited && saved && LEVELS[saved.levelId - 1] && MatchSave.matches(saved, 'challenge', LEVELS[saved.levelId - 1])) {
       this.route = { mode: 'challenge', levelId: saved.levelId, target: saved.target };
     }
   }

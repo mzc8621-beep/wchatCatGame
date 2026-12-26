@@ -5,6 +5,7 @@ const MODES = ['campaign', 'daily', 'challenge', 'trial'];
 
 function matchId(mode, level, seed) {
   if (mode === 'daily') return `daily:v2:${(level && level.dailyKey) || seed || ''}`;
+  if (level && level.revision) return mode + ':' + level.id + ':' + level.revision;
   if (mode === 'trial' || mode === 'challenge') return `${mode}:${(level && level.id) || 0}`;
   return `campaign:${(level && level.id) || 0}`;
 }

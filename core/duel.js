@@ -3,6 +3,15 @@ const LEVELS = require('../data/levels');
 const { todayKey } = require('../data/daily');
 const { readDaily } = require('./progress');
 
+function revision(id) {
+  const level = LEVELS[id - 1];
+  return level && level.revision;
+}
+
+function scoreKey(id) {
+  return revision(id) ? id + ':' + revision(id) : id;
+}
+
 // Shared scores are friendly targets, never a source of rewards or local records.
 function invite(query) {
   if (!query || (query.seed && query.levelId)) return null;
@@ -17,8 +26,9 @@ function invite(query) {
     if (!LEVELS.some(level => level.id === levelId)) return null;
     route.mode = 'challenge';
     route.levelId = levelId;
+    if (revision(levelId)) route.rev = revision(levelId);
   }
-  if (/^[1-9]\d{0,2}$/.test(String(query.target))) route.target = Number(query.target);
+  if ((!revision(route.levelId) || query.rev === revision(route.levelId)) && /^[1-9]\d{0,2}$/.test(String(query.target))) route.target = Number(query.target);
   return route;
 }
 
@@ -27,13 +37,14 @@ function best(route) {
     const daily = readDaily();
     return daily.key === route.seed && daily.cleared ? daily.bestMoves : 0;
   }
-  return Storage.get('duelBest', {})[route.levelId] || 0;
+  return Storage.get('duelBest', {})[scoreKey(route.levelId)] || 0;
 }
 
 function record(levelId, moves) {
   const map = Storage.get('duelBest', {});
-  if (!map[levelId] || moves < map[levelId]) {
-    map[levelId] = moves;
+  const key = scoreKey(levelId);
+  if (!map[key] || moves < map[key]) {
+    map[key] = moves;
     Storage.set('duelBest', map);
   }
 }
@@ -44,7 +55,7 @@ function share(route, moves) {
   const key = daily ? 'seed=' + route.seed : 'levelId=' + route.levelId;
   return {
     title: moves ? `${label}我用 ${moves} 步拦住了猫，你能更快吗？` : `${label}，用同样的纸箱和道具，谁能拦住猫咪下班？`,
-    query: key + (moves ? '&target=' + moves : ''),
+    query: key + (!daily && revision(route.levelId) ? '&rev=' + revision(route.levelId) : '') + (moves ? '&target=' + moves : ''),
   };
 }
 

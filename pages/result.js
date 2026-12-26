@@ -322,6 +322,9 @@ class ResultPage extends BasePage {
         ctx.fill();
       }
     }
+    (level.glass || []).forEach(pos => mark('禁', pos));
+    (level.gates || []).forEach(pos => mark('闸', pos));
+    if (level.plate && !before.spentTiles.includes(level.plate.join(','))) mark('压', level.plate);
     (level.boosts || []).forEach(pos => mark('»', pos));
     if (level.shift) level.shift.cells.forEach(({ row, col }) => {
       if (!before.spentTiles.includes(`${row},${col}`)) mark(level.shift.mark, [row, col]);
@@ -383,6 +386,7 @@ class ResultPage extends BasePage {
 
   summaryLines() {
     const q = this.query;
+    if (q.timedOut) return ['没能在步数内围住全部猫', '放箱和使用道具都会消耗步数'];
     if (this.status !== 'won') {
       const cause = (this.failReview || this.failHint()).split('。');
       if (!this.escaped && cause[1]) cause.shift();
@@ -460,7 +464,7 @@ class ResultPage extends BasePage {
         else text(i < this.stars ? '★' : '☆', cx, cy, size, '#F6AC21');
       }
     }
-    const headline = won ? '猫咪全被围住啦！' : this.escaped ? '猫咪溜走啦！' : '纸箱用完啦！';
+    const headline = won ? '猫咪全被围住啦！' : this.query.timedOut ? '步数用完啦！' : this.escaped ? '猫咪溜走啦！' : '纸箱用完啦！';
     text(headline, mid, base + (won ? 48 : 35) * k, k < 1 ? 23 : 26);
     const reward = this.coins;
     const third = reward ? ['获得金币', '+' + reward] : ['剩余纸箱', (this.query.boxesLeft || 0) + ' 个'];

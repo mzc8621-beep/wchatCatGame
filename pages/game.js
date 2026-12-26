@@ -1,5 +1,6 @@
 const { reviewTurns, applyTool } = require('../core/turn-review');
 const { drawSkyline, drawBoost } = require('../core/night');
+const drawOfficeTile = require('./office-tiles');
 const BasePage = require('./base');
 const LEVELS = require('../data/levels');
 const { recordWin, recordDaily, unlockCats, readProgress, isCleared, readDaily, bestMovesOf, starCount } = require('../core/progress');
@@ -105,6 +106,10 @@ class GamePage extends BasePage {
       const levelId = parseInt(this.query.levelId || '1', 10);
       this.level = LEVELS.find((item) => item.id === levelId) || LEVELS[0];
     }
+    const saved = MatchSave.read(this.mode);
+    if (this.mode === 'campaign' && MatchSave.snapshotOk(saved && saved.snapshot)) {
+      this.level = LEVELS.forSave(this.level, saved);
+    }
     this.engine = new GameEngine(this.level);
     this.personal = this.mode === 'campaign';
     this.extras = { fish: 0, coffee: 0, steel: 0, checkinFish: 0, checkinCoffee: 0, mercy: false };
@@ -123,7 +128,6 @@ class GamePage extends BasePage {
       coffeeBag: 0,
       steelBag: 0,
     };
-    const saved = MatchSave.read(this.mode);
     let canResume = MatchSave.matches(saved, this.mode, this.level, this.query.seed)
       && (saved.snapshot.turn > 0 || saved.snapshot.undoUsed > 0);
     if (canResume && !this.engine.importState(saved.snapshot)) {
@@ -183,6 +187,8 @@ class GamePage extends BasePage {
     if (this.level.medalMoves && this.personal && !canResume) {
       this.notice = `金章目标：${this.level.medalMoves} 步内三星通关`;
     }
+    if (this.level.revision) this.notice = this.level.plate ? '箱压开关落闸，闸口有猫时不可压'
+      : this.level.glass.length ? '蓝色禁格能走猫，不能放东西' : '每次放箱或用道具都算一步';
     if (this.query.target) this.notice = `好友用了 ${this.query.target} 步，试试更少步围住它们`;
     if (this.expiredDaily) {
       delete this.query.target;
@@ -855,6 +861,9 @@ class GamePage extends BasePage {
       if (step && step.require === 'placeFish' && this.selectedTool === 'fish') this.advanceTutorialStep();
       if (result.bonus) this.engine.playerBlocks.forEach(id => beforeBlocks.add(id));
       this.displayBlocks = beforeBlocks;
+      this.engine.gates.forEach(id => {
+        if (this.engine.playerBlocks.has(id)) this.displayBlocks.add(id);
+      });
       if (this.selectedTool === 'box' || this.selectedTool === 'steel') this.displayBlocks.add(`${row},${col}`);
       if (this.selectedTool === 'fish') this.displayFish = { row, col };
       if (this.selectedTool === 'coffee') this.displayCoffee = { row, col };
@@ -946,6 +955,7 @@ class GamePage extends BasePage {
         seed: this.level.dailyKey || this.query.seed || '',
         escaped,
         trapped,
+        timedOut: this.engine.message === '围堵超时',
         boxesLeft: this.engine.obstaclesLeft,
         turns: reviewTurns(this.engine),
         newMedal: this.newMedal,
@@ -1015,6 +1025,7 @@ class GamePage extends BasePage {
     let reason = check.reason;
     let linked = null;
     if (check.ok) {
+      if ((tool === 'box' || tool === 'steel') && engine.plateBlocked(row,col)) reason = '闸口有猫，暂时不能落闸';
       if (tool === 'box' && !engine.obstaclesLeft) reason = '纸箱用完了';
       if (tool === 'fish' && engine.fish && !engine.fish.eaten) reason = '场上已经有小鱼干了';
       if (tool !== 'box' && !engine[tool + 'Count']) reason = '该道具已用完';
@@ -1193,6 +1204,7 @@ class GamePage extends BasePage {
   }
 
   failReview() {
+    if (this.engine.message === '围堵超时') return '步数耗尽。回看前几步，试试少用一次道具';
     const escaped = this.engine.cats.find((cat) => cat.escaped);
     if (escaped) {
       const name = (CAT_ROSTER[escaped.type] && CAT_ROSTER[escaped.type].name) || '猫咪';
@@ -1207,7 +1219,7 @@ class GamePage extends BasePage {
     const tryCell = (row, col) => {
       if (row < 0 || col < 0 || row >= this.level.rows || col >= this.level.cols) return null;
       const check = this.engine.canPlaceOn(row, col);
-      return check.ok ? { row, col } : null;
+      return check.ok && !this.engine.plateBlocked(row,col) ? { row, col } : null;
     };
     const cat = this.priorityCat();
     if (!cat) return null;
@@ -1808,6 +1820,7 @@ class GamePage extends BasePage {
   }
 
   levelTitleText() {
+    if (this.level.limit) return this.level.id + '关 · 余' + Math.max(0,this.level.limit - this.engine.turn) + '步';
     if (this.mode === 'trial') return `试玩 ${this.level.id}`;
     if (this.level.chapter === 3 && this.mode === 'campaign') return `夜班 ${this.level.id}`;
     const chapterTitle = this.level.chapter === 2
@@ -1945,6 +1958,9 @@ class GamePage extends BasePage {
         const cellKey = `${row},${col}`;
         const cx = boardX + col * cell + cell / 2;
         const cy = boardY + row * cell + cell / 2;
+        if (this.engine.glass.has(cellKey)) drawOfficeTile(ctx, 'glass', cx, cy, cell);
+        if (this.engine.plate === cellKey && !this.engine.spentTiles.has(cellKey)) drawOfficeTile(ctx, 'plate', cx, cy, cell);
+        if (this.engine.gates.has(cellKey)) drawOfficeTile(ctx, this.displayBlocks.has(cellKey) ? 'closed' : 'gate', cx, cy, cell);
         if (this.engine.boosts.has(cellKey) && !this.displayBlocks.has(cellKey)) {
           drawBoost(ctx, cx, cy, cell);
         }
@@ -2027,7 +2043,7 @@ class GamePage extends BasePage {
         const cellKey = `${row},${col}`;
         const cx = boardX + col * cell + cell / 2;
         const cy = boardY + row * cell + cell / 2;
-        if (this.displayBlocks.has(cellKey)) {
+        if (this.displayBlocks.has(cellKey) && !this.engine.gates.has(cellKey)) {
           const tiger = this.engine.cats.find((cat) => cat.charging && cat.smashTarget && cat.smashTarget[0] === row && cat.smashTarget[1] === col);
           const steel = this.engine.isSteelBox(row, col);
           const image = tiger

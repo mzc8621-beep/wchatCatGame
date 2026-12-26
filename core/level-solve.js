@@ -57,6 +57,7 @@ function rankedCells(engine) {
       scores[id] = (scores[id] || 0) + Math.max(1, 10 - index);
     });
   });
+  if (engine.plate) scores[engine.plate] = 10000;
   cells.sort((a, b) => (scores[`${b[0]},${b[1]}`] || 0) - (scores[`${a[0]},${a[1]}`] || 0));
   return cells;
 }

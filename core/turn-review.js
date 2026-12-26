@@ -28,6 +28,7 @@ function tryTurn(review, place = review.place) {
   if (escaped) {
     message = `${roster[escaped.type].name}从第 ${escaped.row + 1} 行第 ${escaped.col + 1} 列逃走了`;
   } else if (engine.status === 'won') message = '成功！这个落点能围住所有猫';
+  else if (engine.message === '围堵超时') message = '步数耗尽，试试更早封路';
   else if (engine.status === 'lost') message = '纸箱耗尽，试试更早封住岔路';
   return { ok: true, place, route, message, status: engine.status };
 }

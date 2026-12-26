@@ -456,6 +456,15 @@ class LevelSelectPage extends BasePage {
     }
     ctx.drawImage(image, node.x, node.y, node.w, node.h);
 
+    if (node.level.revision) {
+      const x = node.x + node.w * .14, y = node.y + node.h * .14;
+      const timed = node.level.limit;
+      ctx.fillStyle = timed ? '#A23A59' : node.level.plate ? '#AB4A15' : '#186E85';
+      ctx.beginPath();
+      ctx.roundRect(x - 13,y - 10,26,20,8);
+      ctx.fill();
+      this.drawText(ctx, timed ? timed + '步' : node.level.plate ? '闸' : '禁', x, y, { size: 11, bold: true, color:'#FFFFFF' });
+    }
     if (this.progress.medals && this.progress.medals[node.level.id]) {
       const x = node.x + node.w * 0.87;
       const y = node.y + node.h * 0.1;
