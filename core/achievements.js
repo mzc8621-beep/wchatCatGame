@@ -3,6 +3,8 @@ const ACHIEVEMENTS = require('../data/achievements');
 const { readCodex } = require('./progress');
 const { addCoins } = require('./wallet');
 
+const BADGE_COINS = 30;
+
 function readUnlocked() {
   return Storage.get('achievements', {}) || {};
 }
@@ -22,7 +24,7 @@ function unlock(id) {
   if (!item) return null;
   map[id] = Date.now();
   saveUnlocked(map);
-  addCoins(30);
+  addCoins(BADGE_COINS);
   return item;
 }
 
@@ -115,6 +117,7 @@ function listAchievements() {
 }
 
 module.exports = {
+  BADGE_COINS,
   readUnlocked,
   isUnlocked,
   unlock,

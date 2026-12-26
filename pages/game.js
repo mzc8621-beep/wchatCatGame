@@ -4,7 +4,7 @@ const BasePage = require('./base');
 const LEVELS = require('../data/levels');
 const { recordWin, recordDaily, unlockCats, readProgress, isCleared, readDaily, bestMovesOf, starCount } = require('../core/progress');
 const { addCoins, winReward } = require('../core/wallet');
-const { evaluateResult } = require('../core/achievements');
+const { evaluateResult, BADGE_COINS } = require('../core/achievements');
 const { peekBonuses, consumeBonus } = require('../core/checkin');
 const { todayKey } = require('../data/daily');
 const CAT_ROSTER = require('../data/cats');
@@ -87,7 +87,6 @@ class GamePage extends BasePage {
     this.startedAt = Date.now();
     this.playMs = 0;
     this.lastClock = Date.now();
-    this.stillShow = false;
     this.lastWorldName = '';
     this.lastReward = { coins: 0, achievements: [] };
   }
@@ -231,8 +230,6 @@ class GamePage extends BasePage {
       event_boss: EXTRA_ASSET_PATHS.event_boss,
       event_delivery: EXTRA_ASSET_PATHS.event_delivery,
       event_printer: EXTRA_ASSET_PATHS.event_printer,
-      escape: EXTRA_ASSET_PATHS.escape,
-      pretend: EXTRA_ASSET_PATHS.pretend,
     };
     delete gameAssets.win;
     delete gameAssets.lose;
@@ -438,7 +435,7 @@ class GamePage extends BasePage {
     this.noteTutorialProgress();
     if (this.resultDue && this.now >= this.resultDue) {
       this.resultDue = 0;
-      this.showStillOrResult();
+      this.gotoResult();
     }
   }
 
@@ -804,16 +801,12 @@ class GamePage extends BasePage {
       if (this.visual[cat.id] && cat.escaped) this.visual[cat.id].gone = true;
     });
     this.persistResult();
-    this.showStillOrResult();
+    this.gotoResult();
     return true;
   }
 
   handleBoardTap(event) {
     if (!this.ready || this.paused) return;
-    if (this.stillShow) {
-      this.gotoResult();
-      return;
-    }
     if (this.escapeShow) {
       this.skipEscape();
       return;
@@ -935,21 +928,9 @@ class GamePage extends BasePage {
     return this.engine.status === 'won' ? calcStars(this.engine, this.level) : 0;
   }
 
-  showStillOrResult() {
-    if (!this.alive || this.resultSent || this.stillShow) return;
-    const still = this.engine.status === 'won' ? this.images.pretend : this.images.escape;
-    if (!still) {
-      this.gotoResult();
-      return;
-    }
-    this.stillShow = true;
-    this.app.render();
-  }
-
   gotoResult() {
     if (!this.alive || this.resultSent) return;
     this.resultSent = true;
-    this.stillShow = false;
     const escaped = this.engine.cats.filter((cat) => cat.escaped).length;
     const trapped = this.engine.cats.filter((cat) => !cat.escaped && cat.trapped).length;
     this.app.navigateTo('result', {
@@ -965,11 +946,14 @@ class GamePage extends BasePage {
         seed: this.level.dailyKey || this.query.seed || '',
         escaped,
         trapped,
+        boxesLeft: this.engine.obstaclesLeft,
         turns: reviewTurns(this.engine),
         newMedal: this.newMedal,
         friendReward: this.friendReward,
         failReview: this.engine.status === 'won' ? '' : this.failReview(),
-        coins: this.lastReward.coins || 0,
+        coins: (this.lastReward.coins || 0) + this.lastReward.achievements.length * BADGE_COINS
+          + (this.friendReward ? this.friendReward.coins : 0),
+        achievementCount: this.lastReward.achievements.length,
         elapsed: Math.max(0, Math.round(this.playMs / 1000)),
         target: this.query.target,
         bestMoves: this.mode === 'trial' ? 0 : this.mode === 'challenge' ? duel.best(this.query) : this.mode === 'daily'
@@ -1053,7 +1037,7 @@ class GamePage extends BasePage {
   }
 
   onTouchStart(event) {
-    if (this.paused || this.briefing || this.stillShow || this.animating || !this.ready) return;
+    if (!this.ready || this.paused || this.briefing || this.engine.status !== 'playing' || this.animating) return;
     const cell = this.cellFromTouch(event.changedTouches && event.changedTouches[0]);
     this.draggingBoard = !!cell;
     if (cell) {
@@ -1090,11 +1074,11 @@ class GamePage extends BasePage {
     const x = touch.clientX;
     const y = touch.clientY;
 
-    if (this.stillShow) {
-      this.gotoResult();
+    if (this.engine.status !== 'playing') {
+      if (this.resultDue) this.gotoResult();
+      else if (this.escapeShow) this.skipEscape();
       return;
     }
-
     if (this.briefing) {
       if (this.mode !== 'trial') markBriefing(this.briefing.key);
       this.briefing = pendingBriefing(this.level, this.mode);
@@ -1374,12 +1358,13 @@ class GamePage extends BasePage {
     }
     if (this.skillCardVisible()) this.drawSkillCard(ctx);
     this.drawBoard(ctx);
-    this.drawTurnStats(ctx);
-    this.drawHintBar(ctx);
-    this.drawTray(ctx);
-    if (this.guideFinger) this.drawFinger(ctx);
+    if (this.engine.status === 'playing') {
+      this.drawTurnStats(ctx);
+      this.drawHintBar(ctx);
+      this.drawTray(ctx);
+      if (this.guideFinger) this.drawFinger(ctx);
+    }
     if (this.paused) this.drawPause(ctx);
-    if (this.stillShow) this.drawStill(ctx);
   }
 
   drawMintFrame(ctx, frame, innerFill) {
@@ -1819,25 +1804,6 @@ class GamePage extends BasePage {
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText(String(value), x, y + 0.5);
-    ctx.restore();
-  }
-
-  drawStill(ctx) {
-    const { w, h } = this.layout;
-    const image = this.engine.status === 'won' ? this.images.pretend : this.images.escape;
-    ctx.save();
-    ctx.fillStyle = 'rgba(96, 61, 50, 0.55)';
-    ctx.fillRect(0, 0, w, h);
-    if (image) {
-      const dw = w * 0.92;
-      const dh = dw * (image.height / image.width);
-      ctx.drawImage(image, (w - dw) / 2, (h - dh) / 2 - 12, dw, dh);
-    }
-    this.drawText(ctx, '点击跳过', w / 2, Math.min(h - 36, h * 0.82), {
-      size: 15,
-      bold: true,
-      color: '#FFF6E8',
-    });
     ctx.restore();
   }
 

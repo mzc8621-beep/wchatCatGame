@@ -2,11 +2,11 @@ const duel = require('../core/duel');
 const BasePage = require('./base');
 const { chapterOf } = require('../data/chapters');
 const LEVELS = require('../data/levels');
-const { loadImages, resolveSrc } = require('../core/assets');
+const { loadImage, resolveSrc } = require('../core/assets');
 const { tryTurn } = require('../core/turn-review');
 const { GameEngine } = require('../core/game-engine');
 const { MATCH_ASSET_PATHS, CAT_SPRITE_KEY } = require('../data/match-assets');
-const { KIT_ASSET_PATHS, WIN_STAR_LAYOUT } = require('../data/kit-assets');
+const { KIT_ASSET_PATHS } = require('../data/kit-assets');
 const { playBgm, playSfx, duckBgm } = require('../core/audio');
 const { ensurePacks } = require('../core/packs');
 const { todayKey } = require('../data/daily');
@@ -57,25 +57,21 @@ class ResultPage extends BasePage {
     playBgm('home');
     duckBgm(true);
     playSfx(this.status === 'won' ? 'win' : 'lose');
-    ensurePacks(['kit', 'match', 'extra']).then(() => loadImages({
+    const won = this.status === 'won';
+    const paths = {
       ...reviewAssets,
-      win: MATCH_ASSET_PATHS.win,
-      lose: MATCH_ASSET_PATHS.lose,
+      scene: won ? 'assets/match/scene/caught.png' : 'assets/match/scene/escaped.png',
       star: KIT_ASSET_PATHS.star,
       empty: KIT_ASSET_PATHS.empty,
-      escape_card: EXTRA_ASSET_PATHS.escape_card,
-      pretend_card: EXTRA_ASSET_PATHS.pretend_card,
-      share: KIT_ASSET_PATHS.share,
-    })).then((images) => {
+      share: won ? EXTRA_ASSET_PATHS.pretend_card : EXTRA_ASSET_PATHS.escape_card,
+    };
+    this.layoutPopup();
+    this.ready = true;
+    ensurePacks(['kit', 'match', 'extra']).then(() => Promise.all(Object.entries(paths).map(async ([key, path]) => {
+      try { this.images[key] = await loadImage(path); } catch (_) { /* Use the text fallback. */ }
+    }))).catch(() => {}).then(() => {
       if (!this.alive) return;
-      this.images = images;
-      this.ready = true;
       this.starStart = Date.now();
-      this.layoutPopup();
-      this.app.render();
-    }).catch(() => {
-      if (!this.alive) return;
-      this.loadError = '结算素材加载失败';
       this.app.render();
     });
   }
@@ -96,46 +92,30 @@ class ResultPage extends BasePage {
 
   layoutPopup() {
     const { w, h } = this.layout;
-    const image = this.status === 'won' ? this.images.win : this.images.lose;
     const safe = this.app.systemInfo.safeArea || {};
-    const top = (safe.top || 0) + 40;
-    const bottom = (safe.bottom || h) - 12;
-    const footer = this.review ? (this.mode === 'challenge' || this.query.target ? 164 : 116) : 128;
-    const popupW = Math.min(w * 0.82, (bottom - top - footer) * image.width / image.height);
-    const popupH = popupW * (image.height / image.width);
-    this.popup = {
-      x: (w - popupW) / 2,
-      y: top + (bottom - top - footer - popupH) / 2,
-      w: popupW,
-      h: popupH,
-    };
-
-    const hot = this.status === 'won'
-      ? WIN_STAR_LAYOUT.hotzone
-      : { x: 0.14, y: 0.79, w: 0.72, h: 0.16 };
-    this.actionBtn = {
-      x: this.popup.x + this.popup.w * hot.x,
-      y: this.popup.y + this.popup.h * hot.y,
-      w: this.popup.w * hot.w,
-      h: this.popup.h * hot.h,
-    };
-
+    let menu;
+    try { menu = wx.getMenuButtonBoundingClientRect(); } catch (_) {}
+    const top = Math.max((safe.top || 0) + 42, menu && menu.bottom || 0) + 6;
+    const available = (safe.bottom || h) - top - 12;
+    const width = Math.min(w - 32, 420, available * 0.63);
+    const left = (w - width) / 2;
+    const artH = width * 2 / 3;
+    const k = Math.min(1.25, (available - artH) / 350);
+    const y = top + (available - artH - 350 * k) / 2;
+    const base = y + artH;
+    this.card = { x: left, y, w: width, artH, base, k };
+    const inset = left + 16;
+    const inner = width - 32;
+    const half = (inner - 10) / 2;
+    this.actionBtn = { x: inset, y: base + 221 * k, w: inner, h: 52 * k };
     if (this.review) {
-      this.reviewBtn = { x: w * 0.12, y: this.popup.y + this.popup.h + 10, w: w * 0.76, h: 44 };
+      this.reviewBtn = { ...this.actionBtn, w: half };
+      this.actionBtn.x += half + 10;
+      this.actionBtn.w = half;
       this.layoutReview();
     }
-    this.homeBtn = {
-      x: w * 0.12,
-      y: this.popup.y + this.popup.h + (this.review ? 66 : 14),
-      w: w * 0.34,
-      h: 40,
-    };
-    this.shareBtn = {
-      x: w * 0.54,
-      y: this.homeBtn.y,
-      w: w * 0.34,
-      h: 40,
-    };
+    this.homeBtn = { x: inset, y: base + 299 * k, w: half, h: 48 * k };
+    this.shareBtn = { ...this.homeBtn, x: w / 2 + 5 };
   }
 
   scoreLine() {
@@ -155,7 +135,7 @@ class ResultPage extends BasePage {
   }
 
   composeShare(done) {
-    const card = this.images.share || (this.status === 'won' ? this.images.pretend_card : this.images.escape_card);
+    const card = this.images.share;
     if (!card || typeof wx === 'undefined' || typeof wx.createCanvas !== 'function') {
       done('');
       return;
@@ -170,7 +150,7 @@ class ResultPage extends BasePage {
       ctx.font = 'bold 32px sans-serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText(this.scoreLine(), 500, 742, 860);
+      ctx.fillText(this.scoreLine(), 500, 570, 860);
       if (typeof canvas.toTempFilePath === 'function') {
         canvas.toTempFilePath({
           destWidth: 1000,
@@ -200,12 +180,28 @@ class ResultPage extends BasePage {
     });
   }
 
+  onTouchStart(event) {
+    if (this.trial) return;
+    const t = event.changedTouches[0];
+    this.pressed = t && [this.actionBtn, this.reviewBtn, this.homeBtn, this.shareBtn]
+      .find(b => this.inRect(t.clientX, t.clientY, b));
+    this.app.render();
+  }
+
+  onTouchCancel() {
+    this.pressed = null;
+    this.app.render();
+  }
+
   onTouchEnd(event) {
     const touch = event.changedTouches && event.changedTouches[0];
     if (!touch || !this.ready) return;
     const x = touch.clientX;
     const y = touch.clientY;
     if (this.trial) return this.reviewTap(x, y);
+    const pressed = this.pressed;
+    this.onTouchCancel();
+    if (!this.inRect(x, y, pressed)) return;
     if (this.inRect(x, y, this.reviewBtn)) return this.testPlacement();
     if (this.inRect(x, y, this.actionBtn)) {
       playSfx('click');
@@ -311,7 +307,8 @@ class ResultPage extends BasePage {
     const center = ([r, col]) => [b.x + (col + 0.5) * c, b.y + (r + 0.5) * c];
     const sprite = (key, pos) => {
       const [x, y] = center(pos);
-      ctx.drawImage(this.images[key], x - c * 0.44, y - c * 0.44, c * 0.88, c * 0.88);
+      if (this.images[key]) ctx.drawImage(this.images[key], x - c * 0.44, y - c * 0.44, c * 0.88, c * 0.88);
+      else this.drawText(ctx, key.startsWith('portrait') ? '猫' : key === 'exit' ? '出' : '■', x, y);
     };
     const mark = (label, pos) => {
       const [x, y] = center(pos);
@@ -371,70 +368,6 @@ class ResultPage extends BasePage {
     return '纸箱用完了';
   }
 
-  wrapText(ctx, text, maxWidth) {
-    const chars = String(text || '').split('');
-    const lines = [];
-    let line = '';
-    chars.forEach((ch) => {
-      const next = line + ch;
-      if (line && ctx.measureText(next).width > maxWidth) {
-        lines.push(line);
-        line = ch;
-      } else {
-        line = next;
-      }
-    });
-    if (line) lines.push(line);
-    return lines;
-  }
-
-  drawFailCaption(ctx) {
-    const popup = this.popup;
-    const hint = this.failHint();
-    const review = this.failReview || '';
-    const maxTextW = popup.w * 0.72;
-    ctx.save();
-    ctx.font = 'bold 13px sans-serif';
-    const reviewLines = review ? this.wrapText(ctx, review, maxTextW) : [];
-    ctx.font = 'bold 16px sans-serif';
-    let boxW = ctx.measureText(hint).width + 36;
-    ctx.font = 'bold 13px sans-serif';
-    reviewLines.forEach((line) => {
-      boxW = Math.max(boxW, ctx.measureText(line).width + 28);
-    });
-    boxW = Math.min(popup.w * 0.86, Math.max(168, boxW));
-    const lineH = 18;
-    const boxH = 12 + 22 + (reviewLines.length ? 4 + reviewLines.length * lineH : 0) + 10;
-    const boxX = popup.x + (popup.w - boxW) / 2;
-    const boxY = this.actionBtn.y - boxH - 8;
-    ctx.fillStyle = 'rgba(96, 61, 50, 0.16)';
-    ctx.beginPath();
-    ctx.roundRect(boxX + 1, boxY + 3, boxW, boxH, 16);
-    ctx.fill();
-    this.drawPanel(ctx, {
-      x: boxX,
-      y: boxY,
-      w: boxW,
-      h: boxH,
-      radius: 16,
-      fill: '#FFF6E8',
-      border: '#F1DFCE',
-    });
-    this.drawText(ctx, hint, popup.x + popup.w / 2, boxY + 22, {
-      size: 16,
-      bold: true,
-      color: '#C45A2A',
-    });
-    reviewLines.forEach((line, index) => {
-      this.drawText(ctx, line, popup.x + popup.w / 2, boxY + 42 + index * lineH, {
-        size: 13,
-        bold: true,
-        color: '#603D32',
-      });
-    });
-    ctx.restore();
-  }
-
   inRect(x, y, rect) {
     return rect && x >= rect.x && x <= rect.x + rect.w && y >= rect.y && y <= rect.y + rect.h;
   }
@@ -448,85 +381,116 @@ class ResultPage extends BasePage {
     return 0.2 + 0.9 * t - 0.1 * t * t;
   }
 
-  drawWinStars(ctx) {
-    const p = this.popup;
-    const size = p.w * WIN_STAR_LAYOUT.size;
-    WIN_STAR_LAYOUT.centers.forEach((center, index) => {
-      const icon = index < this.stars ? this.images.star : this.images.empty;
-      if (!icon) return;
-      const scale = this.starScale(index);
-      const dw = size * scale;
-      ctx.drawImage(
-        icon,
-        p.x + p.w * center.x - dw / 2,
-        p.y + p.h * center.y - dw / 2,
-        dw,
-        dw
-      );
-    });
+  summaryLines() {
+    const q = this.query;
+    if (this.status !== 'won') {
+      const cause = (this.failReview || this.failHint()).split('。');
+      if (!this.escaped && cause[1]) cause.shift();
+      return [cause[0], q.target ? `好友用了 ${q.target} 步` : this.badge ? '成就 · ' + this.badge : cause[1] || '换个位置试试吧'];
+    }
+    const rewards = [];
+    const r = q.friendReward || {};
+    if (q.newMedal) rewards.push('夜班金章');
+    if (r.points) rewards.push('亲密度 +' + r.points);
+    if (r.cards) rewards.push('来信 ×' + r.cards);
+    if (this.badge) rewards.push(q.achievementCount > 1 ? '新成就 ×' + q.achievementCount : '成就 · ' + this.badge);
+    const goal = q.target ? duel.compare(this.moves, q.target)
+      : q.shortfall ? `再省 ${q.shortfall} 个纸箱就能拿三星` : '三星通关，干得漂亮！';
+    const note = this.mode === 'trial' ? '试玩不计入主线成绩'
+      : this.mode === 'challenge' ? '同关比拼 · 仅记录最佳步数'
+      : '猫咪们决定就地打个盹';
+    return [goal, rewards.join('  ·  ') || note];
   }
 
   render(ctx) {
-    const { w, h } = this.layout;
     if (this.trial) return this.drawReview(ctx);
-    this.drawBackground(ctx, w, h);
-    ctx.fillStyle = 'rgba(96, 61, 50, 0.38)';
+    const { w, h } = this.layout;
+    const { x, y, w: width, artH, base, k } = this.card;
+    const mid = w / 2;
+    const won = this.status === 'won';
+    const ink = '#2A2452';
+    const accent = won ? '#14735A' : '#6044B7';
+    const text = (str, cx, cy, size, color = ink, max = width - 30) => {
+      ctx.save();
+      ctx.font = 'bold ' + size + 'px sans-serif';
+      const measured = ctx.measureText(str).width;
+      ctx.restore();
+      this.drawText(ctx, str, cx, cy, { size: Math.min(size, size * max / Math.max(1, measured)), color, bold: true });
+    };
+    const panel = (left, top, bw, bh, radius, fill) => {
+      ctx.beginPath();
+      ctx.roundRect(left, top, bw, bh, Math.min(bh / 2, radius));
+      ctx.fillStyle = fill;
+      ctx.fill();
+    };
+    const sky = ctx.createLinearGradient(0, 0, 0, h);
+    sky.addColorStop(0, won ? '#392D83' : '#222656');
+    sky.addColorStop(1, won ? '#7460CE' : '#4B498D');
+    ctx.fillStyle = sky;
     ctx.fillRect(0, 0, w, h);
-
-    if (this.loadError) {
-      this.drawText(ctx, this.loadError, w / 2, h / 2, { size: 18, bold: true, color: '#FFFFFF' });
-      return;
+    for (let i = 0; i < 58; i++) {
+      const cx = (i * 127 + 13) % w;
+      const cy = (i * 239 + 11) % h;
+      const r = i % 4 === 0 ? 2 : 1;
+      ctx.fillStyle = i % 3 ? '#B9B3FF' : '#FFDC89';
+      ctx.fillRect(cx, cy, r, r);
     }
-    if (!this.ready) {
-      this.drawText(ctx, '正在结算...', w / 2, h / 2, { size: 18, bold: true, color: '#FFFFFF' });
-      return;
+    const title = { daily: '每日挑战', challenge: '好友比拼', trial: '夜班试玩' }[this.mode] || '主线闯关';
+    const stage = this.mode === 'daily' ? this.seed.slice(4, 6) + '月' + this.seed.slice(6) + '日' : '第 ' + this.levelId + ' 关';
+    text(title + '  ·  ' + stage, mid, y - 24, 15, '#FFFFFF', Math.max(110, w - 206));
+    const cardEnd = base + 287 * k;
+    panel(x, y + 5, width, cardEnd - y, 26, '#30286B');
+    ctx.save();
+    panel(x, y, width, cardEnd - y, 26, '#FFFFFF');
+    ctx.clip();
+    if (this.images.scene) ctx.drawImage(this.images.scene, x, y, width, artH);
+    else {
+      ctx.fillStyle = '#E8E6FF';
+      ctx.fillRect(x, y, width, artH);
+      text(won ? '全员原地躺平' : '老板，明天见！', mid, y + artH / 2, 24, accent);
     }
-
-    const image = this.status === 'won' ? this.images.win : this.images.lose;
-    ctx.drawImage(image, this.popup.x, this.popup.y, this.popup.w, this.popup.h);
-    if (this.status === 'won') {
-      this.drawWinStars(ctx);
-      if (this.mode !== 'campaign' || this.levelId >= LEVELS.length) {
-        const btn = this.actionBtn;
-        this.drawPanel(ctx, { x: btn.x - 2, y: btn.y - 2, w: btn.w + 4, h: btn.h + 4,
-          radius: btn.h / 2, fill: '#8DE0A7', border: '#478657' });
-        this.drawText(ctx, this.mode === 'campaign' ? '返回选关' : '再挑战一次',
-          w / 2, btn.y + btn.h / 2, { size: 20, bold: true, color: '#17432D' });
+    ctx.restore();
+    if (won) {
+      for (let i = 0; i < 3; i++) {
+        const size = Math.min(62, 53 * k) * (i === 1 ? 1.12 : .9) * this.starScale(i);
+        const icon = i < this.stars ? this.images.star : this.images.empty;
+        const cx = mid + (i - 1) * Math.min(60, 54 * k);
+        const cy = base - (i === 1 ? 10 : 1) * k;
+        if (icon) ctx.drawImage(icon, cx - size / 2, cy - size / 2, size, size);
+        else text(i < this.stars ? '★' : '☆', cx, cy, size, '#F6AC21');
       }
     }
-    if (this.status !== 'won') this.drawFailCaption(ctx);
-    if (this.reviewBtn) this.drawButton(ctx, { ...this.reviewBtn, text: '逐步复盘  ›', fontSize: 16 });
-    this.drawButton(ctx, { ...this.homeBtn, text: '返回首页', variant: 'secondary', fontSize: 15 });
-    this.drawButton(ctx, { ...this.shareBtn, text: this.mode === 'trial' ? '夜班选关' : '发给好友', variant: 'primary', fontSize: 15 });
-    const duelResult = this.mode === 'challenge' || this.query.target;
-    const stats = [];
-    if (this.query.newMedal) stats.push('夜班金章');
-    if (this.status === 'won' && this.coins) stats.push(`+${this.coins} 金币`);
-    if (this.status === 'won' && this.bestMoves) stats.push(`最佳 ${this.bestMoves} 步`);
-    if (this.status === 'won' && this.query.shortfall) stats.push(`三星还差 ${this.query.shortfall} 箱`);
-    if (duelResult) {
-      this.drawPanel(ctx, { x: 16, y: this.homeBtn.y + 46, w: w - 32, h: this.review ? 44 : 62,
-        radius: 19, fill: '#FFF6E5', border: '#EBBA72' });
-      const line = this.status === 'won' ? duel.compare(this.moves, this.query.target)
-        : (this.query.target ? '好友 ' + this.query.target + ' 步 · 本局未围住' : '本局未围住，再试一次');
-      this.drawText(ctx, line, w / 2, this.homeBtn.y + 59, { size: 14, bold: true });
-      if (this.mode === 'challenge' && this.bestMoves) {
-        this.drawText(ctx, '同关比拼最佳 ' + this.bestMoves + ' 步', w / 2, this.homeBtn.y + 81, { size: 13 });
-      }
-    } else if (stats.length) this.drawText(ctx, stats.join('  ·  '), w / 2, this.homeBtn.y + 59,
-      { size: 14, bold: true });
-    if (this.query.target && this.mode === 'daily' && this.status === 'won') {
-      const badge = this.badge ? ' · ' + this.badge : '';
-      this.drawText(ctx, stats.slice(0, 2).join(' · ') + badge, w / 2, this.homeBtn.y + 79, { size: 12, bold: true });
-    }
-    const reward = this.query.friendReward;
-    if (reward && reward.points) {
-      const letters = reward.cards ? ` · 来信 ×${reward.cards} · 金币 +${reward.coins}` : '';
-      this.drawText(ctx, `茶水间亲密度 +${reward.points}${letters}`, w / 2, this.homeBtn.y + (this.badge || this.query.target ? 99 : 81),
-        { size: 13, color: '#166853', bold: true });
-    }
-    if (this.badge && !this.query.target) this.drawText(ctx, `成就解锁 · ${this.badge}`, w / 2, this.homeBtn.y + 81,
-      { size: 13, bold: true });
+    const headline = won ? '猫咪全被围住啦！' : this.escaped ? '猫咪溜走啦！' : '纸箱用完啦！';
+    text(headline, mid, base + (won ? 48 : 35) * k, k < 1 ? 23 : 26);
+    const reward = this.coins;
+    const third = reward ? ['获得金币', '+' + reward] : ['剩余纸箱', (this.query.boxesLeft || 0) + ' 个'];
+    const stats = [['本局步数', this.moves + ' 步'], this.bestMoves ? ['最佳纪录', this.bestMoves + ' 步']
+      : ['本局用时', this.elapsed + ' 秒'], third];
+    const band = base + (won ? 75 : 62) * k;
+    panel(x + 16, band, width - 32, 66 * k, 15, '#F1F0FC');
+    stats.forEach(([name, value], i) => {
+      const col = (width - 32) / 3;
+      const cx = x + 16 + col * (i + .5);
+      if (i) panel(cx - col / 2, band + 16 * k, 1, 34 * k, 0, '#D7D5ED');
+      text(name, cx, band + 18 * k, 12, '#625E80');
+      text(value, cx, band + 44 * k, 18, i === 2 && reward ? '#AA4A08' : ink, col - 6);
+    });
+    const [first, second] = this.summaryLines();
+    text(first, mid, base + (won ? 164 : 155) * k, 15, accent);
+    text(second, mid, base + 191 * k, 13, '#625E80');
+    const button = (b, label, primary) => {
+      const down = b === this.pressed;
+      panel(b.x, b.y + 3, b.w, b.h - 3, 22, primary ? '#D96C25' : '#CDC7ED');
+      panel(b.x, b.y + (down ? 3 : 0), b.w, b.h - 3, 22, primary ? '#FFB64E' : '#ECE9FF');
+      text(label, b.x + b.w / 2, b.y + b.h / 2 + (down ? 2 : -1), primary ? 18 : 15,
+        primary ? '#552911' : '#443490', b.w - 10);
+    };
+    const next = won && this.mode === 'campaign';
+    button(this.actionBtn, next ? (this.levelId >= LEVELS.length ? '返回选关' : '下一关  ›') : (won ? '再挑战一次' : '再试一次'), true);
+    if (this.reviewBtn) button(this.reviewBtn, '逐步复盘', false);
+    button(this.homeBtn, '返回首页', false);
+    button(this.shareBtn, this.mode === 'trial' ? '夜班选关' : '发给好友', false);
+    if (this.reducedMotion || !won || (this.starStart && Date.now() - this.starStart > 480)) this.needsAnimation = false;
   }
 }
 
