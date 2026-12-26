@@ -56,6 +56,8 @@ class DailyPage extends BasePage {
     if (!touch) return;
     const x = touch.clientX;
     const y = touch.clientY;
+    const b=this.weekBtn;
+    if(b&&x>=b.x&&x<=b.x+b.w&&y>=b.y&&y<=b.y+b.h)return this.app.navigateTo('weekly',{replace:true});
     if (this.backBtn && x >= this.backBtn.x && x <= this.backBtn.x + this.backBtn.w && y >= this.backBtn.y && y <= this.backBtn.y + this.backBtn.h) {
       this.app.navigateTo('home', { replace: true });
       return;
@@ -144,6 +146,7 @@ class DailyPage extends BasePage {
     }
     ctx.restore();
 
+    this.weekBtn=button(x+8,top+banner-48,104,44,'周活动 ›');
     let y = top + banner;
     text(weekdayName(key), x + 16, y + 23 * scale, 19, ink, 'left');
     text(key.slice(4, 6) + ' 月 ' + key.slice(6) + ' 日', x + width - 16, y + 23 * scale, 13, muted, 'right');

@@ -8,6 +8,7 @@ const {readSettings}=require('../core/settings');
 class Company extends CollectionPage {
   onLoad(){
     this.stats=company.growth();
+    this.badge=require("../core/weekly").read().wear;
     this.slots=readDecor().slots;
     this.guests=company.guests(this.slots);
     this.selected='chair';
@@ -84,6 +85,11 @@ class Company extends CollectionPage {
     }
     const frame={x:left,y:nav+48,w:width,h:y-224-nav};
     const points=drawOffice(ctx,frame,{...this.slots,wall:dark?'night':this.slots.wall},.59,room,this.guests);
+    if(Number.isInteger(this.badge)){
+      const [bx,by]=points.wall;
+      box(ctx,bx-19,by-11,38,22,9,"#FFE08B");
+      this.text(ctx,require("../core/weekly").medals[this.badge],bx,by,12,"#763F1B");
+    }
     if(points.runner&&this.images.flash_dash){
       const [x,z]=points.runner;
       const size=Math.min(frame.h*.21,54);

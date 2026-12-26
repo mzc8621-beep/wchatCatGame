@@ -23,8 +23,7 @@ function mulberry32(seed) {
 }
 
 function weekdayName(key) {
-  const names = ['周日拒绝加班', '周一不想上班', '工位大逃亡', '摸鱼大会', '主管查岗', '全员准时下班', '周末拒绝加班'];
-  return names[dateFromKey(key).getDay()] || '今日挑战';
+  return require('./events').weekdays[(dateFromKey(key).getDay()+6)%7];
 }
 
 function todayKey(date = new Date()) {
@@ -107,8 +106,7 @@ function fallbackDaily(key, weekName) {
 
 function generateDailyCandidate(key, date, attempt) {
   const rand = mulberry32(hashDate(`cat-daily-${key}-${attempt}`));
-  const weekNames = ['周日拒绝加班', '周一不想上班', '工位大逃亡', '摸鱼大会', '主管查岗', '全员准时下班', '周末拒绝加班'];
-  const weekName = weekNames[date.getDay()] || '今日挑战';
+  const weekName = weekdayName(key);
   const rows = 6;
   const cols = 6;
   const occupied = new Set();
@@ -190,8 +188,7 @@ function addShift(level) {
 function buildDailyLevel(date = new Date()) {
   const key = typeof date === 'string' ? date : todayKey(date);
   if (typeof date === 'string') date = dateFromKey(date);
-  const weekNames = ['周日拒绝加班', '周一不想上班', '工位大逃亡', '摸鱼大会', '主管查岗', '全员准时下班', '周末拒绝加班'];
-  const weekName = weekNames[date.getDay()] || '今日挑战';
+  const weekName = weekdayName(key);
   for (let attempt = 0; attempt < 18; attempt += 1) {
     const level = generateDailyCandidate(key, date, attempt);
     if (!catsFarEnough(level)) continue;

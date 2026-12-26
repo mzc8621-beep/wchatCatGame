@@ -929,6 +929,7 @@ class GamePage extends BasePage {
         const dailyFirst = !(prev.key === todayKey() && prev.cleared);
         recordDaily(this.level.dailyKey, this.engine.turn, stars, this.playMs);
         require('../core/tasks').noteDailyWin();
+        require('../core/weekly').note(this.engine,stars);
         coins = winReward({ stars, daily: true, dailyFirst });
       } else if (this.mode === 'campaign' && this.level.id) {
         const progress = readProgress();

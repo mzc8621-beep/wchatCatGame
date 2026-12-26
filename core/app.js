@@ -22,6 +22,7 @@ const {
 } = require('./audio');
 
 const routes = {
+  weekly:require('../pages/weekly'),
   company:require('../pages/company'),
   story:require('../pages/story'),
   endless: require('../pages/endless'),
