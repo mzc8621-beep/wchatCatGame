@@ -261,7 +261,7 @@ class LevelSelectPage extends BasePage {
 
   hitTest(x, y) {
     if (this.chapter !== 3 && this.inRect(x,y,this.endlessRect)) {
-      return { name:'endless', ...this.endlessRect, onTap: () => this.app.navigateTo('endless',{ replace:true }) };
+      return { name:'endless', ...this.endlessRect, onTap: () => this.app.navigateTo('arcade',{ replace:true }) };
     }
     for (const btn of this.pageButtons) {
       if (this.inRect(x, y, btn) && this.page + btn.delta >= 0 && this.page + btn.delta < this.pageCount) {
@@ -426,7 +426,7 @@ class LevelSelectPage extends BasePage {
     if (this.chapter !== 3) {
       const b = this.endlessRect;
       this.drawPanel(ctx, { ...b, y:b.y+4, h:36, radius:18, fill:'#382663', border:'#FFD776' });
-      this.drawText(ctx,'∞  无尽挑战',b.x+b.w/2,b.y+21,{ size:16,bold:true,color:'#FFE190' });
+      this.drawText(ctx,'特别玩法 ›',b.x+b.w/2,b.y+21,{ size:16,bold:true,color:'#FFE190' });
     }
     if (this.chapter === 3) {
       const medals = Object.keys(this.progress.medals || {}).filter(id => this.progress.medals[id]).length;

@@ -22,6 +22,8 @@ const {
 } = require('./audio');
 
 const routes = {
+  arcade:require('../pages/arcade'),
+  escape:require('../pages/escape'),
   weekly:require('../pages/weekly'),
   company:require('../pages/company'),
   story:require('../pages/story'),
