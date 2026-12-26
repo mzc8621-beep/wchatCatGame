@@ -2,7 +2,6 @@ const HOME_DESIGN = {
   width: 941,
   height: 1672,
   deskLine: 811,
-  restore: { x: 0, y: 530, w: 310, h: 300 },
 };
 
 const HOME_SPRITES = [
@@ -40,7 +39,6 @@ const HOME_ASSET_PATHS = {
   settings: 'assets/home/settings.png',
   signin: 'assets/home/signin.png',
   rank: 'assets/home/rank.png',
-  start: 'assets/home/start.png',
   daily: 'assets/kit/daily.png',
   book: 'assets/home/book.png',
   decor: 'assets/home/decor.png',

@@ -1,3 +1,4 @@
+const { reviewTurns, applyTool } = require('../core/turn-review');
 const BasePage = require('./base');
 const LEVELS = require('../data/levels');
 const { recordWin, recordDaily, unlockCats, readProgress, isCleared, readDaily, bestMovesOf, starCount } = require('../core/progress');
@@ -911,10 +912,13 @@ class GamePage extends BasePage {
         status: this.engine.status,
         moves: this.engine.turn,
         stars: this.currentStars(),
+        shortfall: Math.max(0, (this.level.star3 != null ? this.level.star3 : defaultStarCuts(this.level).star3)
+          - this.engine.obstaclesLeft),
         mode: this.mode,
         seed: this.level.dailyKey || this.query.seed || '',
         escaped,
         trapped,
+        turns: reviewTurns(this.engine),
         failReview: this.engine.status === 'won' ? '' : this.failReview(),
         coins: this.lastReward.coins || 0,
         elapsed: Math.max(0, Math.round(this.playMs / 1000)),
@@ -992,10 +996,7 @@ class GamePage extends BasePage {
   }
 
   applyTool(engine, row, col) {
-    if (this.selectedTool === 'fish') return engine.placeFish(row, col);
-    if (this.selectedTool === 'coffee') return engine.placeCoffee(row, col);
-    if (this.selectedTool === 'steel') return engine.placeSteel(row, col);
-    return engine.placeObstacle(row, col);
+    return applyTool(engine, this.selectedTool, row, col);
   }
 
   onTouchStart(event) {
@@ -1158,7 +1159,7 @@ class GamePage extends BasePage {
     const escaped = this.engine.cats.find((cat) => cat.escaped);
     if (escaped) {
       const name = (CAT_ROSTER[escaped.type] && CAT_ROSTER[escaped.type].name) || '猫咪';
-      return `${name}从出口跑了，下次先堵住它眼前那一格。`;
+      return `${name}从第 ${escaped.row + 1} 行第 ${escaped.col + 1} 列逃走了。试试提前封路。`;
     }
     const cat = this.priorityCat();
     const name = (cat && CAT_ROSTER[cat.type] && CAT_ROSTER[cat.type].name) || '最近的猫';
@@ -1776,7 +1777,7 @@ class GamePage extends BasePage {
 
   levelTitleText() {
     const chapterTitle = this.level.chapter === 2
-      ? `大厂 ${this.level.id - 50}`
+      ? `大厂 ${this.level.id}`
       : `第 ${this.level.id} 关`;
     if (this.mode === 'daily') return '今日挑战';
     if (this.mode === 'challenge') return '好友挑战';

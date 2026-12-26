@@ -1,5 +1,7 @@
 const BasePage = require('./base');
-const { readProgress, currentLevelId } = require('../core/progress');
+const MatchSave = require('../core/match-save');
+const LEVELS = require('../data/levels');
+const { readProgress, currentLevelId, bestStarSum } = require('../core/progress');
 const { loadImages, getVisibleBounds } = require('../core/assets');
 const { HOME_DESIGN, HOME_SPRITES, HOME_ASSET_PATHS, HOME_FURNITURE_PATHS, HOME_FURNITURE_ACTION_PATHS, furnitureActionOf } = require('../data/home-layout');
 const { HOME_MOTION_PATHS } = require('../data/cat-assets');
@@ -31,6 +33,13 @@ class HomePage extends BasePage {
     this.noteUntil = 0;
     this.noteText = '我去接水，真的。';
     this.coins = readCoins();
+    const progress = readProgress();
+    const saved = MatchSave.read('campaign');
+    const level = saved && LEVELS.find(item => item.id === saved.levelId && item.id <= progress.unlocked);
+    const resume = level && MatchSave.matches(saved, 'campaign', level) && saved.snapshot.turn > 0;
+    this.startId = resume ? level.id : currentLevelId(progress);
+    this.savedTurn = resume ? saved.snapshot.turn : 0;
+    this.stars = bestStarSum(progress);
     this.homeFrame = { orange: 1, milk: 1, rice: 1 };
     this.checkinOpen = false;
     this.dailyOpen = false;
@@ -254,20 +263,12 @@ class HomePage extends BasePage {
     daily.x = Math.max(8, safe.left + 6);
     daily.y = iconY - gap - daily.h;
 
-    const startRatio = start.w ? start.h / start.w : 244 / 840;
-    const levelsW = 58;
-    const rightPad = Math.max(12, safe.rightPad);
-    start.w = Math.min(start.w, this.layout.w - daily.x - daily.w - rightPad - levelsW - 20);
-    start.h = start.w * startRatio;
-    start.x = daily.x + daily.w + 8;
-    start.y = daily.y + Math.max(0, daily.h - start.h);
-
-    this.levelsBtn = {
-      x: Math.min(this.layout.w - rightPad - levelsW, start.x + start.w + 8),
-      y: start.y + Math.max(0, (start.h - 36) / 2),
-      w: levelsW,
-      h: 36,
-    };
+    start.x = daily.x + daily.w + 10;
+    const right = this.layout.w - Math.max(14, safe.rightPad);
+    start.w = right - start.x;
+    start.h = Math.min(62, Math.max(50, h * 0.074));
+    start.y = iconY - gap - start.h - 5;
+    this.levelsBtn = { x: start.x, y: start.y - 50, w: start.w, h: 44 };
   }
 
   bindHits() {
@@ -294,7 +295,7 @@ class HomePage extends BasePage {
     this.bindFurnitureHits();
     clickable.filter((sprite) => sprite.layer !== 'scene').forEach((sprite) => {
       const node = this.nodes[sprite.name];
-      const bound = this.bounds[sprite.name] || { x: 0.08, y: 0.08, w: 0.84, h: 0.84 };
+      const bound = sprite.name === 'start' ? { x: 0, y: 0, w: 1, h: 1 } : this.bounds[sprite.name] || { x: 0.08, y: 0.08, w: 0.84, h: 0.84 };
       if (!node || sprite.name === 'coins') return;
       this.addTouchable({
         name: sprite.name,
@@ -363,8 +364,7 @@ class HomePage extends BasePage {
 
     if (action === 'continueLevel') {
       this.cancelTheater();
-      const progress = readProgress();
-      this.app.navigateTo('game', { query: { levelId: currentLevelId(progress) }, replace: true });
+      this.app.navigateTo('game', { query: { levelId: this.startId }, replace: true });
       return;
     }
 
@@ -556,19 +556,6 @@ class HomePage extends BasePage {
     this.drawHomeCat(ctx, 'rice');
     ctx.restore();
 
-    const restore = HOME_DESIGN.restore;
-    ctx.save();
-    ctx.beginPath();
-    ctx.rect(
-      this.scene.x + restore.x * this.scene.scale,
-      this.scene.y + restore.y * this.scene.scale,
-      restore.w * this.scene.scale,
-      restore.h * this.scene.scale
-    );
-    ctx.clip();
-    this.drawOffice(ctx);
-    ctx.restore();
-
     const orange = this.motionNodes.orange || this.nodes.orange;
     const orangeFade = this.catFade('orange');
     if (orangeFade > 0) {
@@ -643,32 +630,33 @@ class HomePage extends BasePage {
   }
 
   drawLevelsBtn(ctx) {
-    if (!this.levelsBtn) return;
-    const scale = this.pressScale.levels ? this.pressScale.levels.value : 1;
-    const btn = this.levelsBtn;
-    ctx.save();
-    if (scale !== 1) {
-      const cx = btn.x + btn.w / 2;
-      const cy = btn.y + btn.h / 2;
-      ctx.translate(cx, cy);
-      ctx.scale(scale, scale);
-      ctx.translate(-cx, -cy);
-    }
-    this.drawButton(ctx, { ...btn, text: '选关', variant: 'secondary', fontSize: 13 });
-    ctx.restore();
+    const { x, y, w, h } = this.levelsBtn;
+    const cy = y + h / 2 + (this.pressed && this.pressed.name === 'levels' ? 2 : 0);
+    this.drawPanel(ctx, { x, y: cy - 19, w, h: 38, radius: 19, fill: '#FFF8E7', border: '#D89B5D' });
+    ctx.drawImage(this.images.star, x + 12, cy - 11, 22, 22);
+    this.drawText(ctx, `${this.stars} / ${LEVELS.length * 3}`, x + 39, cy,
+      { size: 13, bold: true, align: 'left' });
+    this.drawText(ctx, '选关  ›', x + w - 14, cy, { size: 15, bold: true, align: 'right' });
   }
 
   drawStart(ctx) {
-    this.drawSprite(ctx, 'start', true);
-    const node = this.nodes.start;
-    const pulse = (Math.sin(Date.now() / 3000 * Math.PI * 2) + 1) / 2;
-    ctx.save();
-    ctx.globalAlpha = 0.08 + pulse * 0.12;
-    ctx.fillStyle = '#FFF6E8';
-    ctx.beginPath();
-    ctx.roundRect(node.x + node.w * 0.08, node.y + node.h * 0.18, node.w * 0.84, node.h * 0.52, node.h * 0.26);
-    ctx.fill();
-    ctx.restore();
+    const { x, y, w, h } = this.nodes.start;
+    const down = this.pressed && this.pressed.name === 'start';
+    const top = y + (down ? 4 : 0);
+    const cx = x + w / 2;
+    const fill = ctx.createLinearGradient(0, top, 0, top + h);
+    fill.addColorStop(0, '#FFCB4C');
+    fill.addColorStop(0.56, '#FF9122');
+    fill.addColorStop(1, '#F86214');
+    this.drawPanel(ctx, { x, y: y + 5, w, h, radius: h / 2, fill: '#B04112', border: '#883315' });
+    this.drawPanel(ctx, { x, y: top, w, h, radius: h / 2, fill, border: '#FFE699' });
+    const label = this.savedTurn ? '继续抓猫' : '开始抓猫';
+    const sub = this.savedTurn ? `第 ${this.startId} 关 · 已走 ${this.savedTurn} 步`
+      : `${this.startId > 50 ? '大厂' : '办公室'} · 第 ${this.startId} 关`;
+    const size = Math.floor(h * 0.39);
+    this.drawText(ctx, label, cx, top + h * 0.36 + 2, { size, bold: true, color: '#A03B0F' });
+    this.drawText(ctx, label, cx, top + h * 0.36, { size, bold: true, color: '#FFFFFF' });
+    this.drawText(ctx, sub, cx, top + h * 0.76, { size: 12, bold: true, color: '#63240D' });
   }
 
   drawSprite(ctx, name, animated = false) {
