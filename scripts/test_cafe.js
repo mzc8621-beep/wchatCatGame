@@ -76,7 +76,8 @@ for (const [w, h, top, bottom] of [[320, 568, 20, 568], [375, 667, 20, 667], [39
   for (const n of c.order.answer) tap(c, n + 1);
   assert.strictEqual(c.stage, 'success');
   const balance = readCoins();
-  tap(d, 2);
+  d.render(ctx);
+  tap(d, d.touchables.findIndex(b=>b.name==='night'));
   assert.strictEqual(d.preview.id, 'night');
   tap(d, -2);
   assert(!d.preview);

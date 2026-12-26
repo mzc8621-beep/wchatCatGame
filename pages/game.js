@@ -1232,7 +1232,7 @@ class GamePage extends BasePage {
     this.selectedTool = id;
     this.notice = id === 'fish'
       ? '点空格放下小鱼干'
-      : (id === 'coffee' ? '点空格放下咖啡，猫咪会停一回合' : (id === 'steel' ? '点空格放下加固纸箱，虎哥撞不碎' : ''));
+      : (id === 'coffee' ? '点空格用咖啡，本步猫不动，计 1 步' : (id === 'steel' ? '点空格放下加固纸箱，虎哥撞不碎' : ''));
     const step = currentStep(this.tutorial);
     if (step && step.require === 'selectFish' && id === 'fish') this.advanceTutorialStep();
     playSfx('click');
@@ -1650,7 +1650,7 @@ class GamePage extends BasePage {
       return { text: '看完说明后点击继续', icon: this.briefingBadge() };
     }
     if (this.selectedTool === 'fish') return { text: '点空格放下小鱼干', icon: this.images.fish_tool };
-    if (this.selectedTool === 'coffee') return { text: '点空格放下咖啡，猫咪会停一回合', icon: this.images.coffee_tool };
+    if (this.selectedTool === 'coffee') return { text: '点空格用咖啡，本步猫不动，计 1 步', icon: this.images.coffee_tool };
     if (this.selectedTool === 'steel') return { text: '点空格放下加固纸箱，虎哥撞不碎', icon: this.images.steel_tool };
     const skillHint = this.skillHintText();
     if (skillHint) {

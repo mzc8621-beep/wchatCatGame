@@ -8,7 +8,7 @@ const { KIT_ASSET_PATHS } = require('../data/kit-assets');
 
 const GOODS = [
   { id: 'fish', name: '小鱼干', price: 20, desc: '引诱橘猫改道', tint: '#FFD398', ink: '#964518' },
-  { id: 'coffee', name: '咖啡', price: 25, desc: '让猫咪停一回合', tint: '#FFBECA', ink: '#923955' },
+  { id: 'coffee', name: '咖啡', price: 25, desc: '本步猫不动，消耗一步', tint: '#FFBECA', ink: '#923955' },
   { id: 'steel', name: '加固纸箱', price: 30, desc: '虎哥也撞不碎', tint: '#9CE6E0', ink: '#11635E' },
   { id: 'hint', name: '灵感提示', price: 15, desc: '点提示查看推荐落点', tint: '#CCC1FF', ink: '#584195' },
 ];

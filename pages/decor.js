@@ -11,18 +11,32 @@ const { playSfx } = require('../core/audio');
 
 const NAMES = { wall: '挂画', floor: '地毯', desk: '书桌', chair: '椅子', bed: '猫窝' };
 const STYLES = { wood: '原木', night: '夜色', plant: '绿植' };
-const SKY = {
-  wood: ['#245363','#77ADAB','#173947'],
-  plant: ['#124E4F','#92CFA4','#143F40'],
-  night: ['#24234E','#7267AA','#252141'],
-};
+const company = require('../core/company');
+const {camera, Visitor} = require('../core/room');
+const {MATCH_MOTION_PATHS} = require('../data/cat-assets');
+const {readSettings} = require('../core/settings');
 
 class DecorPage extends BasePage {
   constructor(app, query) {
     super(app, query);
     this.alive = true;
     this.images = {};
-    this.angle = .59;
+    this.angle = .39;
+    this.stats = company.growth();
+    this.index = Number.isInteger(this.query.room) && this.query.room >= 0 && this.query.room < this.stats.count ? this.query.room : 0;
+    this.room = company.load(this.index);
+    this.undo = [];
+    this.visitor = new Visitor(this.room);
+    this.still = readSettings().reducedMotion;
+    this.clock = 0;
+    this.moved = require('../core/season').progress().count;
+    this.badge = require('../core/weekly').read().wear;
+    this.catIndex = 0;
+    const codex = require('../core/progress').readCodex();
+    this.residents = ['orange'];
+    for (const [id,key] of Object.entries({black:'flash',milk:'milk',snow:'rice',tiger:'tiger'})) {
+      if (codex[id]) this.residents.push(key);
+    }
     this.guest = PEOPLE.find(p => p.id === this.query.guest);
   }
 
@@ -32,10 +46,25 @@ class DecorPage extends BasePage {
     const photo=require('../data/staff').find(p=>p.id===require('../core/storage').get('deskPhoto'));
     const paths={...HOME_FURNITURE_PATHS};
     if(photo) paths.photo=require('../data/kit-assets').KIT_ASSET_PATHS[photo.image];
-    ensurePacks(photo?['home','kit']:['home']).then(() => loadImages(paths)).catch(() => ({})).then(images => {
+    const frames = {};
+    for (const [name,path] of Object.entries(MATCH_MOTION_PATHS)) {
+      if(this.residents.includes(name.split('_')[0]) && /_(walk|breath)_/.test(name)) frames[name]=path;
+    }
+    if(this.moved===5)paths.moving=require('../data/kit-assets').KIT_ASSET_PATHS.moving;
+    const assets = (packs,map) => ensurePacks(packs).then(()=>loadImages(map)).catch(()=>({}));
+    return Promise.all([assets(photo||paths.moving?['home','kit']:['home'],paths),assets(['anim'],frames)]).then(([art,cats])=>{
       if (!this.alive) return;
-      this.images = images;
+      this.images = {...art,...cats};
       this.ready = true;
+      let last = Date.now();
+      if(!this.still) this.timer=setInterval(()=>{
+        const now=Date.now(), delta=Math.min(120,now-last);
+        last=now;
+        if(!this.alive||this.press||this.app.hidden||this.app.currentPage!==this)return;
+        this.clock+=delta;
+        this.visitor.tick(delta);
+        this.app.render();
+      },85);
       this.app.render();
     });
   }
@@ -51,7 +80,23 @@ class DecorPage extends BasePage {
     this.onTouchCancel();
   }
 
-  onUnload() { this.alive = false; }
+  onUnload() { clearInterval(this.timer); this.alive = false; }
+
+  change(next,undo=false) {
+    if(!company.valid(next)) {this.notice='位置被占用或超出房间';return;}
+    if(!company.save(this.index,next)) {this.notice='保存失败，请重试';return;}
+    if(undo)this.undo.pop();
+    else this.undo=this.undo.concat(this.room).slice(-30);
+    this.room=next;
+    this.visitor=new Visitor(next);
+    this.notice='';
+    playSfx('dress_up');
+  }
+
+  rotate(){
+    const [x,z,r]=this.room[this.slot];
+    this.change({...this.room,[this.slot]:[x,z,(r+1)%4]});
+  }
 
   select(slot) {
     this.preview = null;
@@ -90,173 +135,224 @@ class DecorPage extends BasePage {
   }
 
   findTouchTarget(x,y) {
-    // Prefer the nearest projected center when two furniture hit areas overlap.
-    let closest = null;
-    let distance = Infinity;
-    for (const target of this.hotspots || []) {
-      const dx = x - target.x - target.w / 2, dy = y - target.y - target.h / 2;
-      if (Math.abs(dx) > target.w / 2 || Math.abs(dy) > target.h / 2) continue;
-      if (dx*dx + dy*dy < distance) {
-        closest = target;
-        distance = dx*dx + dy*dy;
+    const hit=super.findTouchTarget(x,y);
+    if(this.picker)return hit&&hit.name.startsWith('pick-')?hit:null;
+    if(hit&&!hit.slot)return hit;
+    let closest=null, distance=Infinity;
+    for(const t of this.hotspots||[]){
+      const dx=x-t.x-t.w/2,dy=y-t.y-t.h/2;
+      if(Math.abs(dx)<=t.w/2&&Math.abs(dy)<=t.h/2&&dx*dx+dy*dy<distance){
+        closest=t;
+        distance=dx*dx+dy*dy;
       }
     }
-    return closest || super.findTouchTarget(x,y);
+    return closest;
   }
 
   onTouchStart(event) {
-    const t = (event.changedTouches || event.touches || [])[0];
-    if (!t) return;
-    const { clientX: x, clientY: y } = t;
-    this.press = { x, y, angle: this.angle, scene: y >= this.frame.y && y <= this.frame.y + this.frame.h,
-      target: this.findTouchTarget(x,y) };
+    const t=(event.changedTouches||event.touches||[])[0];
+    if(!t||!this.cam)return;
+    const {clientX:x,clientY:y}=t;
+    const target=this.findTouchTarget(x,y);
+    this.press={x,y,target,angle:this.angle,floor:this.cam.floor(x,y),
+      slot:target&&company.sizes[target.slot]?target.slot:null};
   }
 
   onTouchMove(event) {
-    const t = (event.changedTouches || event.touches || [])[0];
-    const p = this.press;
-    if (!t || !p) return;
-    const dx = t.clientX - p.x;
-    if (Math.abs(dx) + Math.abs(t.clientY - p.y) > 7) p.moved = true;
-    if (p.scene && p.moved) {
-      this.angle = Math.max(.19, Math.min(1.27, p.angle + dx / this.frame.w * 1.8));
-      this.app.render();
+    const p=this.press,t=(event.changedTouches||event.touches||[])[0];
+    if(!p||!t)return;
+    const dx=t.clientX-p.x,dy=t.clientY-p.y;
+    if(Math.abs(dx)+Math.abs(dy)>8)p.moved=true;
+    if(!p.moved||this.preview||this.picker)return;
+    if(p.slot){
+      const [x,z,r]=this.room[p.slot],pos=this.cam.floor(t.clientX,t.clientY);
+      const move=[x+Math.round(pos[0]-p.floor[0]),z+Math.round(pos[1]-p.floor[1]),r];
+      this.drag={...this.room,[p.slot]:move};
+      this.invalid=!company.valid(this.drag);
+      this.slot=p.slot;
+      this.notice=this.invalid?'位置不可用 · 松手还原':'松手放置';
+    }else if(!p.target||p.target.slot){
+      this.angle=Math.max(.12,Math.min(1.33,p.angle+dx/this.layout.w*1.85));
     }
+    this.app.render();
   }
 
-  onTouchCancel() { this.press = null; }
-
-  onTouchEnd(event) {
-    const p = this.press;
-    this.press = null;
-    const t = (event.changedTouches || [])[0];
-    if (!t || !p || p.moved || !p.target || p.target !== this.findTouchTarget(t.clientX, t.clientY)) return;
-    p.target.onTap();
-    if (this.alive) this.app.render();
+  onTouchCancel(){
+    this.press=null;
+    this.drag=null;
+    this.notice='';
   }
 
-  render(ctx) {
-    this.clearTouchables();
-    this.hotspots = [];
-    const { w, h } = this.layout;
-    const info = this.app.systemInfo;
-    const safe = info.safeArea || {};
-    let menu;
-    try { menu = wx.getMenuButtonBoundingClientRect(); } catch (_) {}
-    const top = Math.max(safe.top || info.statusBarHeight || 0, menu ? menu.top - 6 : 0);
-    const nav = Math.max(top + 45, menu ? menu.bottom + 4 : 0);
-    const bottom = Math.min(h, safe.bottom || h) - 10;
-    const width = Math.min(w - 24, 460), left = (w - width) / 2, mid = w / 2;
-    const small = bottom - nav < 575;
-    const gap = small ? 6 : 10;
-    const actionY = bottom - 48;
-    const themeH = small ? 56 : 73;
-    const themeY = actionY - gap - themeH;
-    const cellW = (width - 5 * 5) / 6;
-    const cellH = small ? 57 : Math.min(82, cellW + 20);
-    const cellY = themeY - gap - cellH;
-    const labelH = small ? 32 : 44;
-    const frame = this.frame = { x: left, y: nav + 30, w: width, h: cellY - labelH - nav - 30 };
-    const slots = { ...this.decor.slots };
-    const preview = this.preview;
-    if (preview) (this.slot ? [this.slot] : SLOTS).forEach(key => { slots[key] = preview.id; });
-    const [dark, light, base] = SKY[slots.wall];
-    const text = (t,x,y,size=14,color='#FFFFFF',align='center') =>
-      this.drawText(ctx, t, x, y, { size, bold: true, color, align });
-    const tap = (x,y,w,h,onTap) => this.addTouchable({ x,y,w,h,onTap });
-    const cancel = () => { this.preview = null; this.notice = ''; };
-    const guest = this.guest;
-    const cafe = () => this.app.navigateTo('cafe', { query: { cat: this.query.guest }, replace: true });
-    ctx.fillStyle = gradient(ctx, top, cellY - top, dark, light);
-    ctx.fillRect(0,0,w,h);
-    box(ctx,left,top+5,66,34,17,'rgba(255,255,255,.16)');
-    text('‹ 返回',left+33,top+21,15);
-    tap(left,top,66,44,() => {
-      if (preview) cancel();
-      else if (guest) cafe();
-      else this.app.navigateTo('home',{ replace:true });
-    });
-    text('工位装扮',left+80,top+21,21,'#FFFFFF','left');
-    box(ctx,left,nav,98,29,15,'rgba(10,20,39,.43)');
-    text('金币  ' + this.coins,left+49,nav+14,14,'#FFDE8F');
-    text(preview ? '预览中 · ' + preview.name : '左右拖动旋转视角',left+width-3,nav+14,13,'#FFFFFF','right');
-    const sx = frame.x + frame.w/2;
-    const sy = frame.y + frame.h*.76;
-    ctx.save();
-    ctx.translate(sx,sy);
-    ctx.scale(1,.39);
-    const glow = ctx.createRadialGradient(0,0,0,0,0,frame.w*.52);
-    glow.addColorStop(0,'rgba(4,17,34,.63)');
-    glow.addColorStop(1,'rgba(4,17,34,0)');
-    ctx.fillStyle = glow;
-    ctx.fillRect(-frame.w,-frame.w,2*frame.w,2*frame.w);
-    ctx.restore();
-    const points = drawOffice(ctx, frame, slots, this.angle);
-    if(this.images.photo) {
-      const [x,y]=points.desk;
-      const size=Math.min(frame.h*.16,44);
-      box(ctx,x-size/2-2,y-size-2,size+4,size+6,4,'#FFF2CA');
-      ctx.drawImage(this.images.photo,x-size/2,y-size,size,size);
-    }
-    const hint = this.notice || (preview ? (this.slot ? '单买' + NAMES[this.slot]+' · 套装自动抵扣' : '解锁剩余家具 · 换上整套') :
-      this.slot ? '正在搭配' + NAMES[this.slot] + ' · 选择下方风格' :
-        guest ? guest.name + '喜欢' + STYLES[guest.style] + NAMES[guest.slot] : '点家具单独搭配，或直接换整套');
-    box(ctx,0,cellY-labelH,w,h-cellY+labelH+30,24,base);
-    text(hint,mid,cellY-labelH/2,small?12:14,'#FFF0C3');
-    const tw = (width - gap*2)/3;
-    THEMES.forEach((theme,i) => {
-      const owned = !priceFor(this.decor,theme,this.slot);
-      const active = this.slot ? slots[this.slot] === theme.id : SLOTS.every(key => slots[key] === theme.id);
-      const x = left+i*(tw+gap);
-      const pal = palettes[theme.id];
-      box(ctx,x,themeY,tw,themeH,15,active?'#FFCF67':'rgba(255,255,255,.19)');
-      box(ctx,x+3,themeY+3,tw-6,themeH-6,12,pal.wall);
-      const ink = theme.id==='night'?'#FFFFFF':pal.ink;
-      text(theme.name,x+tw/2,themeY+themeH*.34,small?14:16,ink);
-      text(owned ? (active?'✓ 使用中':'换上') : priceFor(this.decor,theme,this.slot)+' 金币',x+tw/2,themeY+themeH*.71,small?12:13,ink);
-      tap(x,themeY,tw,themeH,() => this.choose(theme));
-    });
-    [null,...SLOTS].forEach((slot,i) => {
-      const x = left+i*(cellW+5);
-      const on = slot === (this.slot || null);
-      box(ctx,x,cellY,cellW,cellH,12,on?'#FFCF73':'#E8F1EF');
-      const img = slot && this.images[slot+'_'+slots[slot]];
-      const size = Math.min(cellW-7, cellH-25);
-      if (img) {
-        const f = size / Math.max(img.width,img.height);
-        ctx.drawImage(img,x+(cellW-img.width*f)/2,cellY+(cellH-17-img.height*f)/2,img.width*f,img.height*f);
-      } else text(slot?'·':'⌂',x+cellW/2,cellY+(cellH-20)/2,26,'#684523');
-      text(NAMES[slot] || '整套',x+cellW/2,cellY+cellH-13,small?11:13,'#203E48');
-      tap(x,cellY,cellW,cellH,() => this.select(slot));
-    });
-    if (!preview) {
-      for (const slot of SLOTS) {
-        const [x,y] = points[slot];
-        tap(x-22,y-22,44,44,() => this.select(slot));
-        this.hotspots.push(this.touchables[this.touchables.length - 1]);
-        if (this.slot === slot) {
-          box(ctx,x-13,y-13,26,26,13,'#FFF9ED');
-          box(ctx,x-11,y-11,22,22,11,'#FFAD33');
-          text('✓',x,y,14,'#754020');
-        }
+  onTouchEnd(event){
+    const p=this.press,t=(event.changedTouches||[])[0];
+    this.press=null;
+    if(!t||!p){this.onTouchCancel();return;}
+    if(this.picker){
+      if(!p.moved&&p.target&&p.target===this.findTouchTarget(t.clientX,t.clientY))p.target.onTap();
+      this.picker=false;
+    }else if(this.drag){
+      const next=this.drag;
+      this.drag=null;
+      this.change(next);
+    }else if(!p.moved){
+      if(p.target&&p.target===this.findTouchTarget(t.clientX,t.clientY))p.target.onTap();
+      else if(!p.target&&!this.preview){
+        const [x,z]=p.floor.map(Math.floor);
+        if(x>=0&&x<10&&z>=0&&z<8&&!this.still){
+          this.notice=this.visitor.call(z*10+x)?'猫咪过来啦':'这里过不去';
+        }else this.select(null);
       }
     }
-    const half=(width-gap)/2;
-    const button = (x,bw,title,fn,primary) => {
-      box(ctx,x,actionY+3,bw,44,19,primary?'#C46A24':'#325A63');
-      box(ctx,x,actionY,bw,44,19,primary?gradient(ctx,actionY,44,'#FFE393','#FFB441'):'#40747C');
-      text(title,x+bw/2,actionY+21,small?14:16,primary?'#653415':'#FFFFFF');
-      tap(x,actionY,bw,48,fn);
+    if(this.alive)this.app.render();
+  }
+
+  render(ctx){
+    this.clearTouchables();
+    this.hotspots=[];
+    const {w,h}=this.layout,safe=this.app.systemInfo.safeArea||{};
+    let menu;
+    try{menu=wx.getMenuButtonBoundingClientRect();}catch(_){}
+    const top=Math.max(safe.top||0,menu?menu.top-5:0)+2;
+    const line=Math.max(top+50,menu?menu.bottom+8:0);
+    const bottom=Math.min(h,safe.bottom||h)-8;
+    const left=12,width=w-24,mid=w/2;
+    const compact=h<700;
+    const bar=bottom-46,themeY=bar-(compact?62:76);
+    const slots={...this.decor.slots},preview=this.preview;
+    if(preview)(this.slot?[this.slot]:SLOTS).forEach(k=>slots[k]=preview.id);
+    const dark=(slots.wall==='night') !== !!this.room.night;
+    const cam=this.cam=camera(w,h,this.angle,themeY-17);
+    cam.dark=dark;
+    cam.grid=this.drag&&this.slot;
+    cam.invalid=this.invalid;
+    const cat=this.visitor;
+    const walking=cat.route.length>0;
+    const pose=walking?'walk':'breath';
+    const frame=1+Math.floor(this.clock/(walking?85:370))%(walking?8:6);
+    cam.sprite=this.images[this.residents[this.catIndex]+'_'+pose+'_'+frame];
+    if(cam.sprite&&!this.drag)cam.cat=cat;
+    const points=drawOffice(ctx,{camera:cam,x:0,y:0,w,h},slots,this.angle,this.drag||this.room,{sleep:false});
+    if(this.moved>=3){
+      const [x,y]=points.wall;
+      for(let i=-3;i<=3;i++){
+        const px=x+i*15,py=y-34-Math.abs(i)*3;
+        ctx.fillStyle=['#FF7868','#FFDA68','#58D1B4'][Math.abs(i)%3];
+        ctx.beginPath();ctx.moveTo(px-7,py);ctx.lineTo(px+7,py);ctx.lineTo(px,py+14);ctx.fill();
+      }
+    }
+    if(this.images.moving){
+      const [x,y]=points.wall;
+      ctx.drawImage(this.images.moving,x-44,y-22,88,44);
+    }
+    if(Number.isInteger(this.badge)){
+      const [x,y]=points.wall;
+      box(ctx,x-19,y+22,38,20,9,'#FFE08B');
+      this.drawText(ctx,require('../core/weekly').medals[this.badge],x,y+32,{size:12,bold:true});
+    }
+    if(this.images.photo){
+      const [x,y]=points.desk;
+      box(ctx,x+29,y+6,34,36,4,'#FFF2CA');
+      ctx.drawImage(this.images.photo,x+30,y+7,32,32);
+    }
+    if(dark){
+      ctx.fillStyle='rgba(33,26,88,.24)';
+      ctx.fillRect(0,0,w,h);
+    }
+    const text=(s,x,y,size=14,color='#54321E')=>this.drawText(ctx,s,x,y,{size,color,bold:true});
+    const tap=(name,x,y,w,h,onTap)=>this.addTouchable({name,x,y,w,h,onTap});
+    const pill=(key,label,x,y,bw,action,primary=false)=>{
+      const down=this.press&&this.press.target&&this.press.target.name===key;
+      box(ctx,x,y+5,bw,38,18,'rgba(87,41,23,.48)');
+      box(ctx,x,y+(down?4:1),bw,38,18,primary?gradient(ctx,y,40,'#FFE591','#FFAA42'):'#FFF8E9');
+      text(label,x+bw/2,y+(down?23:20),bw<80?13:15);
+      tap(key,x,y,bw,44,action);
     };
-    if (preview) {
-      button(left,half,'取消预览',cancel,false);
-      button(mid+gap/2,half,'购买 · '+preview.price+' 金币',() => this.purchase(),true);
-    } else {
-      const favorite = guest && guest.style === slots[guest.slot];
-      button(left,half,'猫咪公司 ›',()=>this.app.navigateTo('company',{replace:true}),false);
-      button(mid+gap/2,half,favorite?'去邀请'+guest.name+' ›':'去茶水间 ›',cafe,true);
+    if(!preview){
+      for(const slot of SLOTS){
+        const [x,y]=points[slot];
+        const size=Math.min(w*.2,slot==='floor'?46:72);
+        const hit={slot,name:slot,x:Math.max(0,Math.min(w-size,x-size/2)),
+          y:Math.max(line+46-size/2,Math.min(themeY-38-size/2,y-size/2)),w:size,h:size,onTap:()=>this.select(slot)};
+        this.hotspots.push(hit);
+        this.touchables.push(hit);
+        if(this.slot===slot&&!this.drag){
+          box(ctx,x-12,y-12,24,24,12,'#FFAF38');
+          text('✓',x,y,15,'white');
+        }
+      }
+      if(points.cat&&!this.hotspots.some(t=>t.slot!=='floor'&&Math.abs(points.cat[0]-t.x-t.w/2)<t.w/2&&Math.abs(points.cat[1]-t.y-t.h/2)<t.h/2)){
+        const [x,y]=points.cat;
+        tap('cat',Math.max(0,Math.min(w-50,x-25)),Math.max(top,Math.min(bottom-50,y-25)),50,50,()=>{
+          this.catIndex=(this.catIndex+1)%this.residents.length;
+          this.notice='喵！';
+          require('../core/audio').playCatSfx(this.residents[this.catIndex]);
+        });
+      }
+    }
+    pill('back','‹ 返回',left,top,64,()=>{
+      if(preview){this.preview=null;this.notice='';}
+      else if(this.guest)this.goCafe();
+      else this.app.navigateTo('home',{replace:true});
+    });
+    const coinsW=Math.min(116,(menu?menu.left:w-96)-left-76);
+    box(ctx,left+72,top+2,coinsW,36,18,'rgba(75,42,36,.78)');
+    text('金币 '+this.coins,left+72+coinsW/2,top+20,14,'#FFE5A2');
+    if(!preview)pill('company','Lv.'+this.stats.level+'  '+company.rooms[this.index]+' ›',left,line,146,()=>{
+      if(!preview)this.app.navigateTo('company',{replace:true,query:{directory:true,room:this.index}});
+    });
+    if(!preview){
+      pill('lighting',dark?'日光':'夜灯',w-76,line,64,()=>this.change({...this.room,night:!this.room.night}));
+      if(this.undo.length)pill('undo','撤销',w-145,line,61,()=>this.change(this.undo[this.undo.length-1],true));
+    }
+    const movable=!!company.sizes[this.slot];
+    const hint=this.notice||(preview?'预览 · '+preview.name+(this.slot?' · 单买'+NAMES[this.slot]:' · 整套'):
+      this.slot?NAMES[this.slot]+(movable?' · 拖动摆放，点下方换款':' · 点下方换款'):
+      this.guest?this.guest.name+'喜欢'+STYLES[this.guest.style]+NAMES[this.guest.slot]:'拖动家具布置 · 滑动空处转视角');
+    const hintW=Math.min(width,hint.length*13+28);
+    box(ctx,mid-hintW/2,themeY-34,hintW,26,13,'rgba(63,35,37,.72)');
+    text(hint,mid,themeY-21,12,'#FFF8E8');
+    const gap=7,tw=(width-2*gap)/3;
+    THEMES.forEach((theme,i)=>{
+      const x=left+i*(tw+gap),pal=palettes[theme.id],bh=bar-themeY-9;
+      const price=priceFor(this.decor,theme,this.slot);
+      const active=this.slot?slots[this.slot]===theme.id:SLOTS.every(k=>slots[k]===theme.id);
+      box(ctx,x,themeY+3,tw,bh,16,'rgba(65,33,25,.55)');
+      box(ctx,x,themeY,tw,bh,16,active?'#FFB02D':'#FFF7DE');
+      box(ctx,x+3,themeY+3,tw-6,bh-6,13,gradient(ctx,themeY,bh,pal.wall,pal.side));
+      const ink=i===1?'#FFFFFF':pal.ink;
+      text(theme.name,x+tw/2,themeY+bh*.33,compact?14:16,ink);
+      text(price?price+' 金币':active?'✓ 使用中':'换上',x+tw/2,themeY+bh*.71,12,ink);
+      tap(theme.id,x,themeY,tw,bh,()=>this.choose(theme));
+    });
+    if(preview){
+      const bw=(width-gap)/2;
+      pill('cancel','取消预览',left,bar,bw,()=>{this.preview=null;this.notice='';});
+      pill('buy','购买 · '+preview.price+' 金币',left+bw+gap,bar,bw,()=>this.purchase(),true);
+    }else{
+      const bw=(width-gap*2)/3;
+      pill('slot',this.slot?NAMES[this.slot]+' ›':'选家具 ›',left,bar,bw,()=>{this.picker=true;});
+      pill('rotate',movable?'旋转 90°':'恢复布局',mid-bw/2,bar,bw,()=>{
+        if(!movable)this.change(company.defaults());
+        else this.rotate();
+      });
+      pill('cafe',this.guest?'去邀请':'茶水间 ›',left+2*(bw+gap),bar,bw,()=>this.goCafe(),true);
+      if(this.picker){
+        ctx.fillStyle='rgba(30,18,38,.32)';
+        ctx.fillRect(0,0,w,h);
+        box(ctx,6,bar-123,w-12,h-bar+150,24,'#FFF2D9');
+        text('选择搭配部位',mid,bar-99,16);
+        [null,...SLOTS].forEach((slot,i)=>{
+          pill('pick-'+i,NAMES[slot]||'整套',left+i%3*(bw+gap),bar-74+Math.floor(i/3)*50,bw,()=>{
+            this.slot=slot;
+            this.notice='';
+          },slot===(this.slot||null));
+        });
+      }
     }
   }
-}
 
-module.exports = DecorPage;
+  goCafe(){
+    this.app.navigateTo('cafe',{query:{cat:this.query.guest},replace:true});
+  }
+}
+module.exports=DecorPage;

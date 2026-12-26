@@ -73,7 +73,7 @@ class Season extends Story{
         count===5?'新办公室的第一天，没有猫迟到。':'还差 '+(5-count)+' 车解锁纪念照'];
       lines.forEach((str,i)=>this.text(ctx,str,mid,top+45+(y-top-48)*(i+.5)/4,small?15:17,'white'));
       this.button(ctx,left,y,bw,'继续搬家',()=>this.report=false);
-      this.button(ctx,left+bw+8,y,bw,'去公司',()=>this.go('company'),true);
+      this.button(ctx,left+bw+8,y,bw,'去公司',()=>this.go('decor'),true);
       return;
     }
     const step=(y-top-44)/5;

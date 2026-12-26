@@ -38,7 +38,7 @@ class Weekly extends CollectionPage{
       });
       button(left,y,bw,'去挑战',()=>this.go('daily'));
       button(left+bw+8,y,bw,this.message||(s.claimed?'去看挂饰':'领取挂饰'),()=>{
-        if(s.claimed)return this.go('company');
+        if(s.claimed)return this.go('decor');
         if(weekly.read().week!==s.week){this.state=weekly.read();this.message='已换周';return;}
         this.message=weekly.claim()?'':s.score<3?'还差 '+(3-s.score)+' 枚':'保存失败';
         this.state=weekly.read();

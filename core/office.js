@@ -13,10 +13,11 @@ function shade(hex, amount) {
 
 function drawOffice(ctx, frame, slots, angle, layout, guests) {
   const c = Math.cos(angle), s = Math.sin(angle);
-  const rise = .46, up = .89;
-  const scale = Math.min(frame.w / (10.6*c + 8.6*s + .5), frame.h / (7.6*up + (10.5*s + 8.5*c)*rise));
-  const ox = frame.x + frame.w/2 - (5*c - 4*s)*scale;
-  const oy = frame.y + frame.h/2 + (6.2*up - (10*s + 8*c)*rise)*scale/2;
+  const cam=frame.camera;
+  const rise=cam?cam.rise:.46, up=cam?cam.up:.89;
+  const scale = cam?cam.scale:Math.min(frame.w / (10.6*c + 8.6*s + .5), frame.h / (7.6*up + (10.5*s + 8.5*c)*rise));
+  const ox = cam?cam.ox:frame.x + frame.w/2 - (5*c - 4*s)*scale;
+  const oy = cam?cam.oy:frame.y + frame.h/2 + (6.2*up - (10*s + 8*c)*rise)*scale/2;
   let transform=null;
   function project(x,z,h) {
     if(transform) {
@@ -40,8 +41,11 @@ function drawOffice(ctx, frame, slots, angle, layout, guests) {
   function face(points, fill) { polygon(points.map(p => project(...p)), fill); }
   function block(x,z,y,w,d,h,color) {
     const a=x+w, b=z+d, t=y+h;
-    face([[x,b,y],[a,b,y],[a,b,t],[x,b,t]], shade(color,-20));
-    face([[a,z,y],[a,b,y],[a,b,t],[a,z,t]], shade(color,-43));
+    const turn=transform?layout[transform[0]][2]:0;
+    const front=turn===1||turn===2?z:b;
+    const side=turn>=2?x:a;
+    face([[x,front,y],[a,front,y],[a,front,t],[x,front,t]],shade(color,-20));
+    face([[side,z,y],[side,b,y],[side,b,t],[side,z,t]],shade(color,-43));
     face([[x,z,t],[a,z,t],[a,b,t],[x,b,t]], color);
   }
   function oval(x,z,y,rx,rz,color,plane='floor') {
@@ -70,7 +74,8 @@ function drawOffice(ctx, frame, slots, angle, layout, guests) {
   }
   function plant(x,z,y,k) {
     oval(x,z,y,.52*k,.48*k,'rgba(63,27,31,.18)');
-    ball(x,z,y+.35*k,.42*k,'#ffba80');
+    if(cam)block(x-.06*k,z-.06*k,y+.52*k,.12*k,.12*k,.64*k,'#488b4d');
+    ball(x,z,y+.35*k,.42*k,'#ffba80',cam?1.23:1);
     oval(x,z,y+.61*k,.45*k,.45*k,'#fff1ca');
     oval(x,z,y+.63*k,.34*k,.34*k,'#8a5a39');
     ball(x,z,y+1.22*k,.27*k,'#44825d',2.4);
@@ -80,9 +85,39 @@ function drawOffice(ctx, frame, slots, angle, layout, guests) {
   }
   const wall=palettes[slots.wall], floor=palettes[slots.floor], desk=palettes[slots.desk];
   const chair=palettes[slots.chair], bed=palettes[slots.bed];
-  const night=layout?layout.night:slots.wall==='night';
+  const night=cam?cam.dark:layout?layout.night:slots.wall==='night';
   const white='#fff3d9';
   const shadow='rgba(53,22,48,.19)';
+  if(cam){
+    ctx.fillStyle=floor.floor;
+    ctx.fillRect(0,0,frame.w,frame.h);
+    // Staggered parquet with inset seams, full-height walls and dado rails.
+    for(let j=0;j<32;j++){
+      for(let i=(j%2?-3:0);i<30;i+=5){
+        const x=Math.max(0,i),end=i+5;
+        face([[x,j,0],[end,j,0],[end,j+1,0],[x,j+1,0]],shade(floor.floor,((j*3+i+30)%5)*3-6));
+        face([[x,j,0],[end,j,0],[end,j+.033,0],[x,j+.033,0]],'rgba(89,46,26,.16)');
+        face([[x,j,0],[x+.026,j,0],[x+.026,j+1,0],[x,j+1,0]],'rgba(89,46,26,.15)');
+      }
+    }
+    for(const side of [true,false]){
+      const panel=(a,b,y,t,fill)=>{
+        const p=(i,h)=>side?[0,i,h]:[i,0,h];
+        face([p(a,y),p(b,y),p(b,t),p(a,t)],fill);
+      };
+      panel(0,40,0,40,side?wall.side:wall.wall);
+      for(let i=0;i<22;i++)panel(i,i+.45,0,20,'rgba(255,255,255,.09)');
+      panel(0,40,0,1.84,wall.top);
+      for(let i=0;i<22;i++)panel(i+.06,i+.94,.12,1.7,side?wall.side:wall.wall);
+      panel(0,40,1.84,1.94,white);
+      panel(0,40,0,.16,wall.timber);
+    }
+    const sun=ctx.createRadialGradient(frame.w*.16,frame.h*.34,0,frame.w*.16,frame.h*.34,frame.w);
+    sun.addColorStop(0,night?'rgba(152,183,255,.32)':'rgba(255,248,181,.55)');
+    sun.addColorStop(1,'rgba(255,240,202,0)');
+    ctx.fillStyle=sun;
+    ctx.fillRect(0,0,frame.w,frame.h);
+  }else{
   // Plinth, individual floorboards and two inset walls.
   block(-.25,-.25,-.48,10.25,8.25,.46,floor.edge);
   for(let j=0;j<10;j++) {
@@ -96,9 +131,10 @@ function drawOffice(ctx, frame, slots, angle, layout, guests) {
   block(-.26,0,6.75,.3,8,.14,wall.top);
   block(0,0,0,10,.13,.32,wall.top);
   block(0,0,0,.13,8,.32,wall.top);
+  }
   // Window, sky and sill.
   block(.04,1.35,2.1,.13,5.3,3.95,white);
-  block(.17,1.55,2.3,.03,4.9,3.55,wall.sky);
+  block(.17,1.55,2.3,.03,4.9,3.55,night?'#20275F':wall.sky);
   oval(.22,5.1,4.95,.5,.51,'#ffeb98','side');
   if(night) oval(.23,4.9,5.1,.47,.49,'#19215c','side');
   for(let i=0;i<12;i++) {
@@ -136,6 +172,14 @@ function drawOffice(ctx, frame, slots, angle, layout, guests) {
       ball(x,.33,6.57-.37*Math.sin(i*.85),.097,'#ffdb80');
     }
   }
+  if(cam){
+    for(let i=0;i<20;i++){
+      const x=i*.62;
+      const y=6.97-Math.sin(x*.78)*.28;
+      block(x,.09,y,.63,.05,.045,wall.ink);
+      ball(x,.2,y-.12,.105,i%3===0?'#ffbb4d':'#fffac9');
+    }
+  }
   // Layered rug and paw print.
   oval(5,4.86,.02,3.25,2.72,shadow);
   oval(5,4.8,.06,3.23,2.7,floor.fabric);
@@ -146,12 +190,35 @@ function drawOffice(ctx, frame, slots, angle, layout, guests) {
   if (!night) {
     for(const z of [1.5,4.1]) face([[.16,z,.1],[.16,z+2.22,.1],[5.6,z+3.61,.1],[5.6,z+1.39,.1]],'rgba(255,255,204,.24)');
   }
+  if(cam&&slots.floor==='night'){
+    for(let i=0;i<20;i++){
+      const t=i*Math.PI/10;
+      oval(5+2.7*Math.cos(t),4.8+2.15*Math.sin(t),.11,.075,.065,'#ffffc8');
+    }
+  }
+  if(cam&&slots.floor==='plant'){
+    for(let i=0;i<9;i++){
+      const t=i*Math.PI/4.5;
+      const x=5+2.6*Math.cos(t),z=4.8+2*Math.sin(t);
+      for(let j=0;j<5;j++)oval(x+.13*Math.cos(j*1.257),z+.13*Math.sin(j*1.257),.12,.11,.1,white);
+      oval(x,z,.13,.09,.09,'#ffaf20');
+    }
+  }
   plant(9,1.56,0,1.76);
   const points={wall:project(5,.3,5),floor:project(5.3,6.32,.1)};
   if(guests && guests.run){
     block(.2,4,.12,1.75,3,.25,'#394a5f');
     for(let i=0;i<6;i++)block(.32,4.16+i*.45,.37,1.5,.1,.04,'#93eee0');
     points.runner=project(1.1,5.5,.45);
+  }
+  if(cam&&cam.grid){
+    const [x,z,r]=layout[cam.grid];
+    const w=cam.grid==='desk'&&r%2===0?7:3,d=cam.grid==='desk'&&r%2?7:3;
+    for(let a=0;a<10;a++)for(let b=0;b<8;b++){
+      const on=a>=x&&a<x+w&&b>=z&&b<z+d;
+      face([[a,b,.13],[a+.94,b,.13],[a+.94,b+.94,.13],[a,b+.94,.13]],
+        on?(cam.invalid?'rgba(255,60,53,.67)':'rgba(44,213,144,.62)'):'rgba(255,255,255,.22)');
+    }
   }
   function drawDesk(){
   // Desk, drawers, monitor and stationery.
@@ -177,7 +244,15 @@ function drawOffice(ctx, frame, slots, angle, layout, guests) {
   block(7.21,1.06,2.26,.12,.12,1.37,desk.timber);
   ball(7.27,1.15,3.68,.54,desk.light,.85);
   oval(7.27,1.15,3.47,.49,.48,'#fff5a4');
-  if (slots.desk==='night') {
+  if(cam&&slots.desk==='plant') {
+    plant(6.65,.79,2.25,.76);
+    plant(2.96,1.78,2.25,.5);
+  }
+  if(cam&&slots.desk==='night'){
+    for(let i=0;i<16;i++)ball(2.15+i*.38,2.99,2.12,.06,i%2?'#7bf4ff':'#ffbdff');
+    for(let i=0;i<10;i++)oval(3.75+i*.24,1.41,2.93+.15*(i%3),.05,.06,white,'wall');
+  }
+  if (slots.desk==='night'||(cam&&night)) {
     const [lx,ly]=project(7.27,1.15,3.47);
     const light=ctx.createRadialGradient(lx,ly,0,lx,ly,scale*2.2);
     light.addColorStop(0,'rgba(255,220,139,.68)');
@@ -196,8 +271,14 @@ function drawOffice(ctx, frame, slots, angle, layout, guests) {
     ball(4.25+Math.sin(a)*.84,4.13+Math.cos(a)*.84,.26,.17,chair.ink);
   }
   oval(4.25,4.13,.38,.82,.82,chair.timber);
-  ball(4.25,4.13,1.22,1.08,chair.fabric,.52);
-  ball(4.25,4.78,2.12,1.01,chair.fabric,1.03);
+  if(cam) {
+    for(let i=0;i<5;i++){
+      const a=i*Math.PI*.4;
+      face([[4.12,4.13,.32],[4.38,4.13,.32],[4.35+Math.sin(a)*.84,4.13+Math.cos(a)*.84,.26],[4.15+Math.sin(a)*.84,4.13+Math.cos(a)*.84,.26]],chair.ink);
+    }
+  }
+  ball(4.25,4.13,1.22,1.08,chair.fabric,cam ? .76 : .52);
+  ball(4.25,4.78,2.12,1.01,chair.fabric,cam?1.24:1.03);
   for(const x of [3.6,4.9]) ball(x,4.79,2.86,.29,chair.fabric,1.25);
   oval(4.25,5.46,2.43,.33,.23,chair.light,'wall');
   for(let i=-1;i<=1;i++) oval(4.25+i*.26,5.43,2.8-Math.abs(i)*.1,.1,.12,chair.light,'wall');
@@ -205,9 +286,17 @@ function drawOffice(ctx, frame, slots, angle, layout, guests) {
   function drawBed(){
   // Pet bed and sleeping kitten.
   oval(8.3,5.67,.06,1.51,1.28,shadow);
-  ball(8.3,5.65,.48,1.39,bed.fabric,.54);
+  ball(8.3,5.65,.48,1.39,bed.fabric,cam?.72:.54);
   oval(8.3,5.65,.88,1.27,1.12,bed.light);
   oval(8.3,5.65,.9,1.04,.9,bed.timber);
+  if(cam){
+    oval(8.3,5.65,.93,.98,.84,bed.rug);
+    for(let i=0;i<10;i++){
+      const t=i*Math.PI/5;
+      oval(8.3+.92*Math.cos(t),5.65+.78*Math.sin(t),.94,.046,.035,bed.light);
+    }
+    for(const x of [7.64,8.96])ball(x,4.92,.96,.3,bed.fabric,1.4);
+  }
   if(guests && !guests.sleep)return;
   ball(8.61,5.39,1.06,.69,'#ffad55',.72);
   const [hx,hy]=project(7.95,5.9,1.29);
@@ -236,17 +325,31 @@ function drawOffice(ctx, frame, slots, angle, layout, guests) {
   }
   const parts=[['desk',5,1.7,3.4,drawDesk],['chair',4.25,4.5,2,drawChair],['bed',8.3,5.65,1,drawBed]];
   function depth([name,x,z]){
-    if(layout) {
+    if(layout && name!=='visitor') {
       const [a,b,r]=layout[name];
       x=a+1.5+(name==='desk'&&r%2===0?2:0);
       z=b+1.5+(name==='desk'&&r%2===1?2:0);
     }
     return x*s+z*c;
   }
+  if(cam&&cam.cat){
+    const cat=cam.cat;
+    parts.push(['visitor',cat.x,cat.z,0,()=>{
+      const [x,y]=project(cat.x,cat.z,.14);
+      const size=scale*2.55;
+      oval(cat.x,cat.z,.11,.87,.53,shadow);
+      ctx.save();
+      ctx.translate(x,y);
+      if(cat.left)ctx.scale(-1,1);
+      ctx.drawImage(cam.sprite,-size/2,-size,size,size);
+      ctx.restore();
+      points.cat=[x,y-size*.41];
+    }]);
+  }
   if(layout)parts.sort((a,b)=>depth(a)-depth(b));
   for(const part of parts){
     const [name,x,z,h,draw]=part;
-    if(layout)transform=part;
+    if(layout&&name!=='visitor')transform=part;
     points[name]=project(x,z,h);
     draw();
     transform=null;

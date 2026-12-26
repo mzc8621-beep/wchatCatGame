@@ -13,7 +13,8 @@ class Company extends CollectionPage {
     this.slots=readDecor().slots;
     this.guests=company.guests(this.slots);
     this.selected='chair';
-    this.open(0);
+    this.open(this.query.room || 0);
+    this.directory=!!this.query.directory;
     if(this.guests.run&&!readSettings().reducedMotion){
       this.timer=setInterval(()=>{
         if(this.alive&&!this.down&&!this.app.hidden&&this.app.currentPage===this)this.app.render();
@@ -23,6 +24,7 @@ class Company extends CollectionPage {
     return this.loadArt('match',MATCH_ASSET_PATHS,['flash_dash']);
   }
   onUnload(){clearInterval(this.timer);super.onUnload();}
+  goRoom(room){this.app.navigateTo("decor",{replace:true,query:{room}});}
   open(i){
     if(i>=this.stats.count){
       this.notice=company.levels[i]+' 级开放'+company.rooms[i];
@@ -55,7 +57,7 @@ class Company extends CollectionPage {
     const {nav,w,width,left,space,small}=this.layout;
     const s=this.stats,mid=w/2,room=this.room;
     const dark=room.night;
-    this.header(ctx,'猫咪公司',()=>this.go('decor'),dark?'#1B1B44':'#15455A',dark?'#534477':'#43877C');
+    this.header(ctx,'猫咪公司',()=>this.goRoom(this.index),dark?'#1B1B44':'#15455A',dark?'#534477':'#43877C');
     const row=(labels,actions,y,selected=-1)=>{
       const step=(width+5)/labels.length;
       labels.forEach((label,i)=>{
@@ -80,9 +82,9 @@ class Company extends CollectionPage {
         box(ctx,left,top,width,step-6,13,open?'#FFEDBE':'#28495A');
         this.text(ctx,name,left+15,top+step/2-3,16,open?'#6F3A16':'#B2D4D4','left');
         this.text(ctx,open?'进入 ›':company.levels[i]+' 级开放',left+width-15,top+step/2-3,14,open?'#954817':'#B2D4D4','right');
-        if(open)this.addTouchable({x:left,y:top,w:width,h:step-4,onTap:()=>{this.open(i);this.directory=false;}});
+        if(open)this.addTouchable({x:left,y:top,w:width,h:step-4,onTap:()=>{this.goRoom(i);}});
       });
-      row(['返回布置'],[()=>{this.directory=false;}],y,0);
+      row(['返回布置'],[()=>{this.goRoom(this.index);}],y,0);
       return;
     }
     const frame={x:left,y:nav+48,w:width,h:y-224-nav};

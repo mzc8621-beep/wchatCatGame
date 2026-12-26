@@ -35,8 +35,8 @@ for (const [w,h,top,bottom] of [[320,568,20,568],[375,667,20,667],[390,844,47,81
   page.onResize();
   page.refresh();
   app.render();
-  const from = at(w/2,page.frame.y+page.frame.h/2);
-  const to = at(w-10,page.frame.y+page.frame.h/2);
+  const from = at(w/2,h*.54);
+  const to = at(w-10,h*.54);
   page.onTouchStart(from);
   page.onTouchMove(to);
   page.onTouchEnd(to);
@@ -55,7 +55,7 @@ for (const [w,h,top,bottom] of [[320,568,20,568],[375,667,20,667],[390,844,47,81
     });
   }
   tap(page,page.hotspots[4]);
-  tap(page,page.touchables[2]);
+  tap(page,page.touchables.find(t=>t.name==='night'));
   assert.strictEqual(page.preview.id,'night');
   fail = true;
   tap(page,page.touchables.at(-1));
@@ -68,7 +68,7 @@ for (const [w,h,top,bottom] of [[320,568,20,568],[375,667,20,667],[390,844,47,81
   assert.strictEqual(readDecor().slots.desk,'wood');
   assert(readDecor().pieces.includes('night/bed'));
   page.slot=null;
-  tap(page,page.touchables[3]);
+  tap(page,page.touchables.find(t=>t.name==='plant'));
   tap(page,page.touchables.at(-1));
   assert.strictEqual(readCoins(),334);
   assert(!readDecor().owned.includes('plant'));
