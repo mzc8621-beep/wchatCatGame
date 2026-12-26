@@ -3,6 +3,7 @@ const HomePage = require('../pages/home');
 const LevelSelectPage = require('../pages/level-select');
 const GamePage = require('../pages/game');
 const ResultPage = require('../pages/result');
+const CafePage = require('../pages/cafe');
 const BookPage = require('../pages/book');
 const RankPage = require('../pages/rank');
 const AchievementsPage = require('../pages/achievements');
@@ -28,6 +29,7 @@ const routes = {
   game: GamePage,
   result: ResultPage,
   book: BookPage,
+  cafe: CafePage,
   rank: RankPage,
   achievements: AchievementsPage,
   shop: ShopPage,
@@ -224,7 +226,7 @@ class App {
     }
 
     if (page.onLoad) page.onLoad();
-    if (routeName === 'home' || routeName === 'levels' || routeName === 'book' || routeName === 'result' || routeName === 'rank' || routeName === 'achievements' || routeName === 'loading') {
+    if (routeName === 'home' || routeName === 'levels' || routeName === 'cafe' || routeName === 'book' || routeName === 'result' || routeName === 'rank' || routeName === 'achievements' || routeName === 'loading') {
       playBgm('home');
     }
     if (routeName === 'game') playBgm(query.mode === 'daily' ? 'daily' : 'game');

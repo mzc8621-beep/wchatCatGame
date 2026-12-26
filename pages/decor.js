@@ -1,3 +1,4 @@
+const { PEOPLE } = require('../data/cafe');
 const BasePage = require('./base');
 const { readCoins, spendCoins } = require('../core/wallet');
 const { THEMES, SLOTS, readDecor, unlockTheme, useTheme, cycleSlot, drawFurniture } = require('../core/decor');
@@ -55,107 +56,114 @@ class DecorPage extends BasePage {
     };
   }
 
+  onUnload() { this.alive = false; }
+
   choose(theme) {
-    if (this.decor.owned.indexOf(theme.id) >= 0) {
-      useTheme(theme.id);
-      this.refresh();
-      this.notice = `已换成${theme.name}`;
-      playSfx('dress_up');
+    this.notice = '';
+    this.preview = null;
+    if (!this.decor.owned.includes(theme.id)) {
+      this.preview = theme;
       return;
     }
-    if (!spendCoins(theme.price)) {
-      this.notice = '金币不够';
-      return;
-    }
-    unlockTheme(theme.id);
+    useTheme(theme.id);
     this.refresh();
-    this.notice = `已解锁${theme.name}`;
     playSfx('dress_up');
   }
 
-  onTouchEnd(event) {
-    const touch = event.changedTouches && event.changedTouches[0];
-    if (!touch) return;
-    const x = touch.clientX;
-    const y = touch.clientY;
-    if (this.backBtn && x >= this.backBtn.x && x <= this.backBtn.x + this.backBtn.w && y >= this.backBtn.y && y <= this.backBtn.y + this.backBtn.h) {
-      this.app.navigateTo('home', { replace: true });
+  purchase() {
+    const theme = this.preview;
+    if (!theme || readDecor().owned.includes(theme.id)) return;
+    if (!spendCoins(theme.price)) {
+      this.notice = '金币不足，通关或调饮可获得金币';
       return;
     }
-    (this.themeBtns || []).forEach((btn) => {
-      if (x >= btn.x && x <= btn.x + btn.w && y >= btn.y && y <= btn.y + btn.h) this.choose(btn.theme);
-    });
-    (this.slotBtns || []).forEach((btn) => {
-      if (x >= btn.x && x <= btn.x + btn.w && y >= btn.y && y <= btn.y + btn.h) {
-        cycleSlot(btn.slot);
-        this.refresh();
-        this.notice = `${SLOT_NAME[btn.slot]}已换成${STYLE_NAME[this.decor.slots[btn.slot]]}`;
-        playSfx('dress_up');
-      }
-    });
-    this.app.render();
+    unlockTheme(theme.id);
+    this.preview = null;
+    this.refresh();
+    this.notice = '已解锁' + theme.name;
+    playSfx('dress_up');
   }
 
   render(ctx) {
+    this.clearTouchables();
     const { w, h } = this.layout;
-    ctx.fillStyle = '#F6E7D4';
+    const safe = this.app.systemInfo.safeArea || {};
+    const top = (safe.top || 0) + 4;
+    const k = Math.min(1.3, ((safe.bottom || h) - top - 8) / 600);
+    const width = Math.min(w - 28, 420);
+    const left = (w - width) / 2;
+    const mid = w / 2;
+    const guest = PEOPLE.find(p => p.id === this.query.guest);
+    const toCafe = () => this.app.navigateTo('cafe', { query: { cat: this.query.guest }, replace: true });
+    const y = v => top + v * k;
+    const text = (label, x, v, size = 14, color = '#613C28') =>
+      this.drawText(ctx, label, x, y(v), { bold: true, size, color });
+    const tile = (x, v, bw, bh, fill, onTap) => {
+      ctx.beginPath();
+      ctx.roundRect(x, y(v), bw, bh * k, 14);
+      ctx.fillStyle = fill;
+      ctx.fill();
+      if (onTap) this.addTouchable({ x, y: y(v), w: bw, h: bh * k, onTap });
+    };
+    ctx.fillStyle = '#FFF6E8';
     ctx.fillRect(0, 0, w, h);
-    this.backBtn = { x: 16, y: 18, w: 64, h: 32 };
-    this.drawText(ctx, '返回', 48, 34, { size: 14, bold: true });
-    this.drawText(ctx, '办公室装修', w / 2, 36, { size: 22, bold: true });
-    this.drawText(ctx, `金币 ${this.coins}`, w / 2, 64, { size: 14, color: '#8B6A5E' });
-
-    if (this.ready && this.images.office) {
-      const previewH = Math.min(220, h * 0.30);
-      const scale = previewH / HOME_DESIGN.height;
-      const previewW = HOME_DESIGN.width * scale;
-      const px = (w - previewW) / 2;
-      const py = 82;
-      ctx.drawImage(this.images.office, px, py, previewW, previewH);
-      drawFurniture(ctx, this.images, this.decor.slots, px, py, scale);
+    tile(left, 0, 62, 42, '#FFF6E8', () => {
+      if (this.preview) { this.preview = null; this.notice = ''; }
+      else if (guest) toCafe();
+      else this.app.navigateTo('home', { replace: true });
+    });
+    text(this.preview ? '‹ 取消' : '‹ 返回', left + 29, 21);
+    text('工位装扮', mid, 21, 19);
+    const slots = { ...this.decor.slots };
+    if (this.preview) SLOTS.forEach(slot => { slots[slot] = this.preview.id; });
+    ctx.save();
+    tile(left, 51, width, 218, '#F2E3CB');
+    ctx.clip();
+    if (this.images.office) {
+      const scale = Math.min(width / HOME_DESIGN.width, 218 * k / 810);
+      const px = mid - HOME_DESIGN.width * scale / 2;
+      const py = y(160) - 840 * scale;
+      ctx.drawImage(this.images.office, px, py, HOME_DESIGN.width * scale, HOME_DESIGN.height * scale);
+      drawFurniture(ctx, this.images, slots, px, py, scale);
     }
-
-    this.themeBtns = [];
-    THEMES.forEach((theme, index) => {
-      const y = 312 + index * 52;
-      const owned = this.decor.owned.indexOf(theme.id) >= 0;
-      const current = this.decor.current === theme.id;
-      ctx.fillStyle = current ? '#FFE2C4' : '#FFF8EE';
-      ctx.beginPath();
-      ctx.roundRect(18, y, w - 36, 46, 12);
-      ctx.fill();
-      this.drawText(ctx, theme.name, 34, y + 18, { size: 14, bold: true, align: 'left' });
-      this.drawText(ctx, owned ? (current ? '整套使用中' : '点击整套切换') : `${theme.price} 金币解锁`, 34, y + 34, {
-        size: 11,
-        color: '#8B6A5E',
-        align: 'left',
-      });
-      this.themeBtns.push({ x: 18, y, w: w - 36, h: 46, theme });
+    ctx.restore();
+    tile(left + 7, 58, 98, 29, '#FFFDF5');
+    text('金币 ' + this.coins, left + 56, 73, 13);
+    const pref = guest && guest.name + '喜欢' + STYLE_NAME[guest.style] + SLOT_NAME[guest.slot];
+    text(this.notice || pref || '选择套装预览，点击单件混搭', mid, 289, 14, '#166853');
+    const tw = (width - 12) / 3;
+    THEMES.forEach((theme, i) => {
+      const owned = this.decor.owned.includes(theme.id);
+      const active = SLOTS.every(slot => slots[slot] === theme.id);
+      const x = left + i * (tw + 6);
+      tile(x, 310, tw, 62, active ? '#AEE5CF' : '#FFEBCE', () => this.choose(theme));
+      text(theme.name, x + tw / 2, 330);
+      text(owned ? (active ? '使用中' : '整套换上') : (active ? '预览中' : theme.price + ' 金币'), x + tw / 2, 354, 12);
     });
-
-    this.slotBtns = [];
-    const slotTop = 478;
-    SLOTS.forEach((slot, index) => {
-      const col = index % 2;
-      const row = Math.floor(index / 2);
-      const btn = {
-        x: 18 + col * ((w - 42) / 2 + 6),
-        y: slotTop + row * 44,
-        w: (w - 42) / 2,
-        h: 38,
-        slot,
-      };
-      ctx.fillStyle = '#FFF8EE';
-      ctx.beginPath();
-      ctx.roundRect(btn.x, btn.y, btn.w, btn.h, 10);
-      ctx.fill();
-      this.drawText(ctx, `${SLOT_NAME[slot]} · ${STYLE_NAME[this.decor.slots[slot]]}`, btn.x + btn.w / 2, btn.y + 20, {
-        size: 12,
-        bold: true,
+    const half = (width - 8) / 2;
+    if (this.preview) {
+      text('正在预览 · ' + this.preview.name, mid, 425, 19);
+      text('购买后会换上整套，也可单独搭配', mid, 465, 13);
+      tile(left, 530, half, 54, '#FFE5C1', () => { this.preview = null; this.notice = ''; });
+      text('取消预览', left + half / 2, 557);
+      tile(mid + 4, 530, half, 54, '#FFAC55', () => this.purchase());
+      text('购买 · ' + this.preview.price + ' 金币', mid + 4 + half / 2, 557);
+      return;
+    }
+    SLOTS.forEach((slot, i) => {
+      const x = left + (i % 2) * (half + 8);
+      const v = 386 + Math.floor(i / 2) * 52;
+      tile(x, v, half, 45, guest && guest.slot === slot ? '#C2ECDA' : '#FFEACF', () => {
+        cycleSlot(slot);
+        this.refresh();
+        this.notice = this.decor.owned.length === 1 ? '解锁新套装后可混搭' : '';
+        playSfx('dress_up');
       });
-      this.slotBtns.push(btn);
+      text(SLOT_NAME[slot] + ' · ' + STYLE_NAME[slots[slot]] + '  ›', x + half / 2, v + 22, 13);
     });
-    if (this.notice) this.drawText(ctx, this.notice, w / 2, h - 28, { size: 13, color: '#C45A2A' });
+    text('点击单件切换风格', mid + 4 + half / 2, 512, 12, '#865A40');
+    tile(left, 547, width, 49, '#FFAC55', toCafe);
+    text(guest && guest.style === slots[guest.slot] ? '布置好了，去邀请' + guest.name : '去茶水间', mid, 571, 16);
   }
 }
 

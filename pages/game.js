@@ -871,7 +871,11 @@ class GamePage extends BasePage {
     let stars = 0;
     if (this.engine.status === 'won') {
       stars = calcStars(this.engine, this.level);
-      if (this.mode !== 'challenge') unlockCats(this.engine.cats.map((cat) => cat.type));
+      const types = this.engine.cats.map(cat => cat.type);
+      if (this.mode !== 'challenge') unlockCats(types);
+      if (this.mode !== 'daily' || this.level.dailyKey === todayKey()) {
+        this.friendReward = require('../core/cafe').matchBond(types, this.mode);
+      }
       if (this.mode === 'daily' && this.level.dailyKey === todayKey()) {
         const prev = readDaily();
         const dailyFirst = !(prev.key === todayKey() && prev.cleared);
@@ -941,6 +945,7 @@ class GamePage extends BasePage {
         trapped,
         turns: reviewTurns(this.engine),
         newMedal: this.newMedal,
+        friendReward: this.friendReward,
         failReview: this.engine.status === 'won' ? '' : this.failReview(),
         coins: this.lastReward.coins || 0,
         elapsed: Math.max(0, Math.round(this.playMs / 1000)),

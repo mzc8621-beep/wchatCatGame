@@ -76,6 +76,7 @@ class HomePage extends BasePage {
     this.layoutAll();
     ensurePacks(['home', 'cats', 'kit', 'audio', 'extra']).then(() => loadImages({
       ...HOME_ASSET_PATHS,
+      mint: KIT_ASSET_PATHS.mint,
       ...HOME_FURNITURE_PATHS,
       ...HOME_FURNITURE_ACTION_PATHS,
       ...HOME_MOTION_PATHS,
@@ -90,7 +91,7 @@ class HomePage extends BasePage {
         if (!this.alive) return;
         this.images = images;
         Object.keys(images).forEach((key) => {
-          this.bounds[key] = key === 'office'
+          this.bounds[key] = key === 'office' || key === 'mint'
             ? { x: 0, y: 0, w: 1, h: 1 }
             : getVisibleBounds(images[key]);
         });
@@ -214,6 +215,13 @@ class HomePage extends BasePage {
     settings.h = settings.w;
     settings.x = Math.min(coins.x + coins.w + 8, menu.left - settings.w - 8);
     settings.y = coins.y + Math.max(0, (coins.h - settings.h) / 2);
+    const x = settings.x + settings.w + 4;
+    this.cafeBtn = { x, y: settings.y, w: Math.min(112, menu.left - x - 4), h: 38 };
+    if (this.cafeBtn.w < 56) {
+      settings.x = coins.x + coins.w + 2;
+      this.cafeBtn.x = settings.x + settings.w + 1;
+      this.cafeBtn.w = menu.left - this.cafeBtn.x - 2;
+    }
   }
 
   layoutLogo(uiScale, shortScreen, safe) {
@@ -323,6 +331,7 @@ class HomePage extends BasePage {
       onTap: () => this.handleAction('openWallet'),
     });
     this.plusHit = plus;
+    this.addTouchable({ name: 'cafe', ...this.cafeBtn, onTap: () => this.handleAction('cafe') });
 
     if (this.levelsBtn) {
       this.addTouchable({
@@ -427,6 +436,10 @@ class HomePage extends BasePage {
       return;
     }
 
+    if (action === 'cafe') {
+      this.app.navigateTo('cafe', { replace: true });
+      return;
+    }
     if (action === 'collection') {
       playSfx('click');
       this.app.navigateTo('book', { replace: true });
@@ -576,6 +589,19 @@ class HomePage extends BasePage {
     this.drawSprite(ctx, 'logo');
     this.drawCoins(ctx);
     this.drawSprite(ctx, 'settings', true);
+    const b = this.cafeBtn;
+    ctx.save();
+    ctx.beginPath();
+    ctx.roundRect(b.x, b.y, b.w, b.h - 2, 18);
+    ctx.fillStyle = '#D1F6E7';
+    ctx.strokeStyle = '#845336';
+    ctx.lineWidth = 2;
+    ctx.fill();
+    ctx.stroke();
+    const withIcon = b.w >= 80;
+    if (withIcon) ctx.drawImage(this.images.mint, b.x + 2, b.y + 1, 32, 32);
+    this.drawText(ctx, '茶水间', b.x + (b.w + (withIcon ? 28 : 0)) / 2, b.y + 17, { size: 13, bold: true, color: '#175B48' });
+    ctx.restore();
     this.drawSprite(ctx, 'signin', true);
     if (canCheckinToday()) {
       const signin = this.nodes.signin;
@@ -842,7 +868,8 @@ class HomePage extends BasePage {
       sfxPlayed: false,
       note: action.note,
     };
-    this.noteText = action.note;
+    const reward = require('../core/cafe').visit(action.cat === 'rice' ? 'snow' : action.cat);
+    this.noteText = reward && reward.points ? (reward.cards ? '收到来信！金币 +15' : '亲密度 +1') : action.note;
     this.noteUntil = now + 1600;
     this.idleAt = now + 8000;
     this.app.render();

@@ -509,6 +509,12 @@ class ResultPage extends BasePage {
     if (this.status === 'won' && this.query.shortfall) stats.push(`三星还差 ${this.query.shortfall} 箱`);
     if (stats.length) this.drawText(ctx, stats.join('  ·  '), w / 2, this.homeBtn.y + 59,
       { size: 14, bold: true });
+    const reward = this.query.friendReward;
+    if (reward && reward.points) {
+      const letters = reward.cards ? ` · 来信 ×${reward.cards} · 金币 +${reward.coins}` : '';
+      this.drawText(ctx, `茶水间亲密度 +${reward.points}${letters}`, w / 2, this.homeBtn.y + (this.badge ? 99 : 81),
+        { size: 13, color: '#166853', bold: true });
+    }
     if (this.badge) this.drawText(ctx, `成就解锁 · ${this.badge}`, w / 2, this.homeBtn.y + 81,
       { size: 13, bold: true });
   }

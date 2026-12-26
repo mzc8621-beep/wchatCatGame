@@ -175,6 +175,10 @@ class BookPage extends BasePage {
       this.app.navigateTo('home', { replace: true });
       return;
     }
+    if (this.cafeBtn && this.inRect(x, y, this.cafeBtn)) {
+      this.app.navigateTo('cafe', { query: { cat: this.selected }, replace: true });
+      return;
+    }
     if (this.achieveBtn && this.inRect(x, y, this.achieveBtn)) {
       playSfx('click');
       this.app.navigateTo('achievements', { replace: true });
@@ -338,11 +342,12 @@ class BookPage extends BasePage {
       align: 'left',
       color: '#8B6A5E',
     });
-    this.drawText(ctx, unlocked ? (roster.personalityTags || []).slice(0, 2).join(' · ') : '', textX, area.y + 74, {
-      size: 11,
-      align: 'left',
-      color: '#8B6A5E',
-    });
+    this.cafeBtn = unlocked ? { x: textX, y: area.y + 64, w: 110, h: 25 } : null;
+    if (unlocked) {
+      const bond = require('../core/cafe').readCafe().bonds[this.selected] || 0;
+      this.drawText(ctx, `亲密度 ${bond} · 茶水间 ›`, textX, area.y + 76,
+        { size: 11, align: 'left', bold: true, color: '#166853' });
+    }
 
     const skillY = card.y + card.h * 0.70;
     this.drawText(ctx, unlocked ? `技能 ${SKILL[this.selected]}` : '技能未解锁', card.x + card.w * 0.14, skillY, {
