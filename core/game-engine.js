@@ -57,7 +57,11 @@ class GameEngine {
     this.steelBlocks = new Set();
     this.obstaclesLeft = level.obstacles;
     this.boosts = new Set((level.boosts || []).map(([r, c]) => key(r, c)));
+    this.narrow = new Set((level.narrow || []).map(p=>key(...p)));
     this.glass = new Set((level.glass || []).map(p => key(...p)));
+    if(level.cats.some(cat=>cat.type==='pudding')) {
+      for (const gap of this.narrow) this.walls.delete(gap);
+    }
     this.gates = new Set((level.gates || []).map(p => key(...p)));
     this.plate = level.plate && key(...level.plate);
     this.spentTiles = new Set();
@@ -194,6 +198,7 @@ class GameEngine {
     const blocks = ignoreCats
       ? this.clonePointSet(includeJam, includeMovers)
       : this.occupiedByOthers(cat, null, includeJam);
+    if(cat.type!=='pudding') for (const gap of this.narrow) blocks.add(gap);
     return (row, col) => !this.inside(row, col) || blocks.has(key(row, col));
   }
 
@@ -278,6 +283,7 @@ class GameEngine {
     if (this.status !== 'playing') return { ok: false, reason: '当前不可操作' };
     if (!this.inside(row, col)) return { ok: false, reason: '点错位置了' };
     const cellKey = key(row, col);
+    if (this.narrow.has(cellKey)) return {ok:false,reason:'窄缝不能放箱子'};
     if (this.glass.has(cellKey)) return { ok: false, reason: '玻璃地面不能放东西' };
     if (this.gates.has(cellKey)) return { ok: false, reason: '闸口不能放东西，用箱子压开关' };
     if (this.walls.has(cellKey)) return { ok: false, reason: '这里本来就有家具' };
@@ -594,9 +600,32 @@ class GameEngine {
     this.pushEvent({ kind: 'look', id: cat.id });
   }
 
+  pushBox(cat) {
+    for (const [dr,dc] of [[-1,0],[0,1],[0,-1],[1,0]]) {
+      const r=cat.row+dr,c=cat.col+dc;
+      const dest=key(r+dr,c+dc);
+      if(!this.isBreakableBox(r,c) || !this.canPlaceOn(r+dr,c+dc).ok ||
+        this.plate===dest || this.portals[dest] || this.plate===key(r,c)) continue;
+      this.playerBlocks.delete(key(r,c));
+      this.playerBlocks.add(dest);
+      cat.smashUsed=true;
+      break;
+    }
+  }
+
   actCat(cat, snapshot) {
     if (cat.escaped) return;
     this.noteLook(cat);
+    if (cat.type==='sesame' && !cat.smashUsed) this.pushBox(cat);
+    if ((cat.type==='tea' && this.turn%2===0) || (cat.type==='fu' && this.turn===1)
+        || (cat.type==='nut' && this.turn===3) || (cat.type==='sage' && this.turn%4===0)) {
+      cat.pose='sleep';
+      return;
+    }
+    if ((cat.type==='cake' && this.turn%3===0) || (cat.type==='cola' && this.turn===2)
+        || (cat.type==='coal' && this.turn%2===0) || (cat.type==='gold' && this.turn===1)) {
+      return this.moveTowardExit(cat,2);
+    }
     if (cat.type === 'tiger') {
       this.actTiger(cat);
       return;

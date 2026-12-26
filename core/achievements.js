@@ -23,7 +23,7 @@ function unlock(id) {
   const item = ACHIEVEMENTS.find((entry) => entry.id === id);
   if (!item) return null;
   map[id] = Date.now();
-  saveUnlocked(map);
+  if (!Storage.set('achievements',map)) return null;
   addCoins(BADGE_COINS);
   return item;
 }
@@ -88,6 +88,11 @@ function evaluateResult(payload = {}) {
       if (item) unlocked.push(item);
     }
     const codex = readCodex();
+    const total=require('../data/staff').filter(p=>codex[p.id]).length;
+    for(const [threshold,id] of [[10,'ten_staff'],[15,'full_staff']]) {
+      const item=total>=threshold && unlock(id);
+      if(item) unlocked.push(item);
+    }
     if (['orange', 'black', 'milk', 'snow', 'tiger'].every((type) => codex[type])) {
       const item = unlock('codex_all');
       if (item) unlocked.push(item);

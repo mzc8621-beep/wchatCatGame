@@ -46,4 +46,7 @@ const CAT_PROFILES = {
   },
 };
 
+for (const p of require('./staff').slice(5)) {
+  CAT_PROFILES[p.id]={ code:String(101+p.index),job:'特别员工',dream:p.ends[0],hidden:p.ends[1] };
+}
 module.exports = CAT_PROFILES;

@@ -22,6 +22,7 @@ const {
 } = require('./audio');
 
 const routes = {
+  story:require('../pages/story'),
   endless: require('../pages/endless'),
   loading: LoadingPage,
   home: HomePage,

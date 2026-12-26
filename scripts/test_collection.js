@@ -80,7 +80,7 @@ async function run() {
     await page.onLoad();
     bounds();
     assert.strictEqual(page.selected.id, 'daily_clear');
-    assert(labels.includes('已点亮  2 / 10'));
+    assert(labels.includes('已点亮  2 / 12'));
     page.onTouchStart(event(1));
     page.onTouchMove(event(2));
     page.onTouchEnd(event(1));
@@ -95,7 +95,7 @@ async function run() {
     storage.cat_game_achievements = {};
     page = new Wall(app);
     await page.onLoad();
-    assert(labels.includes('已点亮  0 / 10'));
+    assert(labels.includes('已点亮  0 / 12'));
   }
   console.log('Collection layouts, locked profiles, outfits, navigation and badge details passed');
 }

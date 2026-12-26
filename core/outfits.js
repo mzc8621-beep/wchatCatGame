@@ -8,6 +8,9 @@ const ACC = {
   black: { glasses: [317, 253, 181, -7], chest: [304, 307, 76] },
   tiger: { glasses: [314, 159, 178, -6], chest: [331, 259, 82] },
 };
+for (const p of require('../data/staff').slice(5)) {
+  ACC[p.id]={glasses:[264,221,344,0],chest:[265,368,90]};
+}
 const SOURCE = 528;
 
 function readOutfits() {

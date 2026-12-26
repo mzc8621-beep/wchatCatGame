@@ -30,6 +30,9 @@ const PEOPLE = [
     ['私人印章', '这张合照我盖了爪印，正式批准收藏。'],
   ]],
 ].map(([id, name, image, drink, slot, style, cards]) => ({ id, name, image, drink, slot, style, cards }));
+for (const p of require('./staff').slice(5)) {
+  PEOPLE.push({...p,cards:[[p.title,p.line],[p.answers[0],p.ends[0]],[p.answers[1],p.ends[1]]]});
+}
 const STEPS = [2, 6, 12];
 const EVENTS = [
   { name: '双份甜蜜', tip: '今日首杯额外获得 1 点亲密度', bonus: 1 },

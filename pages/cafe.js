@@ -86,7 +86,7 @@ class CafePage extends BasePage {
     const w = info.windowWidth;
     const h = info.windowHeight;
     const safe = info.safeArea || {};
-    const top = (safe.top || 0) + 4;
+    const top = Math.max((safe.top || 0) + 4, wx.getMenuButtonBoundingClientRect ? wx.getMenuButtonBoundingClientRect().bottom + 2 : 0);
     const cw = Math.min(424, w - 28);
     const left = (w - cw) / 2;
     const mid = w / 2;
@@ -134,8 +134,11 @@ class CafePage extends BasePage {
     text('猫咪茶水间', mid, 22, w < 360 ? 17 : 19);
     const selecting = this.stage === 'lobby' || this.stage === 'album';
     if (selecting) {
-      const step = cw / PEOPLE.length;
-      PEOPLE.forEach((p, i) => {
+      const group = Math.floor(PEOPLE.indexOf(person)/6);
+      text('换组 '+(group+1)+'/3',left+cw-33,22,12,GREEN);
+      tap(left+cw-68,0,68,45,()=>{this.person=PEOPLE[(group+1)%3*6];this.notice='';});
+      const step = cw / 6;
+      PEOPLE.slice(group*6,group*6+6).forEach((p, i) => {
         const x = left + step * i;
         const active = p.id === id;
         box(x + 2, 54, step - 4, 70, active ? '#BCEBD9' : '#FFFDFA', 13);
@@ -160,7 +163,7 @@ class CafePage extends BasePage {
         text('0' + (i + 1), left + cw - 20, v + 26, 14, MUTED, 'right');
         text(unlocked ? line : `亲密度达到 ${STEPS[i]} 时拆封`, left + 15, v + 68, w < 360 ? 11 : 13, INK, 'left');
       });
-      text(`全部明信片  ${owned} / 18  ·  每封奖励 15 金币`, mid, 520, 13, MUTED);
+      text(`全部明信片  ${owned} / ${PEOPLE.length*3}  ·  每封奖励 15 金币`, mid, 520, 13, MUTED);
       button(left, 545, cw, 48, '回茶水间', () => this.lobby());
       return;
     }
@@ -195,7 +198,7 @@ class CafePage extends BasePage {
         else this.app.navigateTo('levels', { replace: true });
       }, true);
       const half = (cw - 10) / 2;
-      button(left, 548, half, 44, `明信片 ${owned}/18`, () => { this.stage = 'album'; });
+      button(left, 548, half, 44, `明信片 ${owned}/${PEOPLE.length*3}`, () => { this.stage = 'album'; });
       button(left + half + 10, 548, half, 44, state.done['visit/' + id] ? '今天已陪伴' : '邀请到工位', () => {
         if (!available) { this.notice = '先在对局中认识这只猫'; return; }
         const reward = cafe.visit(id);

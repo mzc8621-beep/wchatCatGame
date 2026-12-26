@@ -1,4 +1,8 @@
 const KIT_ASSET_PATHS = {
+  ...require('./staff').slice(5).reduce((all,p)=> {
+    all[p.image]='assets/kit/'+p.image+'.png';
+    return all;
+  },{}),
   tower: 'assets/kit/tower.jpg',
   checkin: 'assets/kit/checkin.jpg',
   studio: 'assets/kit/studio.jpg',

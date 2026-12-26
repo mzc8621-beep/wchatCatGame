@@ -31,7 +31,7 @@ const ids = PEOPLE.slice(1).map(p => p.id);
 unlockCats(ids);
 assert.strictEqual(cafe.visit('orange', day), null);
 for (const mode of ['trial', 'challenge']) assert.strictEqual(cafe.matchBond(ids, mode, day).points, 0);
-assert.strictEqual(cafe.matchBond([...ids, ...ids], 'campaign', day).points, 5);
+assert.strictEqual(cafe.matchBond([...ids, ...ids], 'campaign', day).points, 15);
 assert.strictEqual(cafe.matchBond(ids, 'daily', day).points, 0);
 const events = new Set();
 for (let n = 2; n <= 8; n++) {
@@ -48,7 +48,7 @@ for (let n = 2; n <= 8; n++) {
   }
 }
 assert.strictEqual(events.size, EVENTS.length);
-assert.strictEqual(cafe.collectionSize(cafe.readCafe('20260509')), 18);
+assert.strictEqual(cafe.collectionSize(cafe.readCafe('20260509')), 48);
 
 const ctx = new Proxy({createRadialGradient: () => ({addColorStop(){}}),createLinearGradient: () => ({addColorStop(){}})}, { get: (obj,key) => obj[key] || (() => {}) });
 for (const [w, h, top, bottom] of [[320, 568, 20, 568], [375, 667, 20, 667], [390, 844, 47, 810], [430, 932, 59, 898]]) {
@@ -92,4 +92,4 @@ decor.purchase();
 assert.strictEqual(readCoins(), before - 280);
 assert.strictEqual(readDecor().slots.bed, 'night');
 assert.strictEqual(cafe.visit('orange').points, 1);
-console.log('Cafe passed: four events, daily caps, 18 letters, retries, decor, four screens');
+console.log('Cafe passed: four events, daily caps, 48 letters, retries, decor, four screens');

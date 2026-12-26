@@ -66,8 +66,8 @@ class AchievementsPage extends CollectionPage {
   render(ctx) {
     const { left, width, nav, space, small } = this.layout;
     this.header(ctx, '成就墙', () => this.go('book', this.query.cat), '#262358', '#141835');
-    const gap = small ? 6 : 10;
-    const hero = Math.min(278, space * .36);
+    const gap = small ? 4 : 10;
+    const hero = Math.min(278, space * (small ? .32 : .36));
     const progressH = small ? 42 : 54;
     const barY = nav + hero + progressH / 2;
     this.showcase(ctx, hero);

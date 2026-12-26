@@ -29,7 +29,10 @@ class DecorPage extends BasePage {
   onLoad() {
     this.refresh();
     this.onResize();
-    ensurePacks(['home']).then(() => loadImages(HOME_FURNITURE_PATHS)).catch(() => ({})).then(images => {
+    const photo=require('../data/staff').find(p=>p.id===require('../core/storage').get('deskPhoto'));
+    const paths={...HOME_FURNITURE_PATHS};
+    if(photo) paths.photo=require('../data/kit-assets').KIT_ASSET_PATHS[photo.image];
+    ensurePacks(photo?['home','kit']:['home']).then(() => loadImages(paths)).catch(() => ({})).then(images => {
       if (!this.alive) return;
       this.images = images;
       this.ready = true;
@@ -189,6 +192,12 @@ class DecorPage extends BasePage {
     ctx.fillRect(-frame.w,-frame.w,2*frame.w,2*frame.w);
     ctx.restore();
     const points = drawOffice(ctx, frame, slots, this.angle);
+    if(this.images.photo) {
+      const [x,y]=points.desk;
+      const size=Math.min(frame.h*.16,44);
+      box(ctx,x-size/2-2,y-size-2,size+4,size+6,4,'#FFF2CA');
+      ctx.drawImage(this.images.photo,x-size/2,y-size,size,size);
+    }
     const hint = this.notice || (preview ? '解锁整套 · ' + (this.slot ? '只换上' + NAMES[this.slot] : '换上全部家具') :
       this.slot ? '正在搭配' + NAMES[this.slot] + ' · 选择下方风格' :
         guest ? guest.name + '喜欢' + STYLES[guest.style] + NAMES[guest.slot] : '点家具单独搭配，或直接换整套');

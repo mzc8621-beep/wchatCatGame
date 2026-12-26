@@ -15,21 +15,10 @@ const {
   setChest,
 } = require('../core/outfits');
 
-const ORDER = ['orange', 'black', 'milk', 'snow', 'tiger'];
-const PORTRAIT = {
-  orange: 'portrait_orange',
-  black: 'portrait_flash',
-  milk: 'portrait_milk',
-  snow: 'portrait_rice',
-  tiger: 'portrait_tiger',
-};
-const SKILL = {
-  orange: '带薪睡觉，闻到小鱼干会改道',
-  black: '极限冲刺，隔回合连走两格',
-  milk: '战术欺骗，等距出口先做假动作',
-  snow: '跟紧哥哥，会追随附近同伴',
-  tiger: '暴力拆箱，每局可撞碎一次纸箱',
-};
+const staff = require('../data/staff');
+const ORDER = staff.map(p=>p.id);
+const PORTRAIT = {}, SKILL = {};
+staff.forEach(p=>{ PORTRAIT[p.id]=p.image; SKILL[p.id]=p.skill; });
 const { readCafe } = require('../core/cafe');
 
 class BookPage extends CollectionPage {
@@ -97,7 +86,7 @@ class BookPage extends CollectionPage {
     }
     ctx.restore();
     if (unlocked) this.addTouchable({ x: px, y: py, w: size, h: size, onTap: () => {
-      playCatSfx(this.selected);
+      playCatSfx(staff[ORDER.indexOf(this.selected)].voice);
       const lines = cat.catchphrases.idle.concat(cat.catchphrases.blocked);
       this.talk = lines[(lines.indexOf(line) + 1) % lines.length];
     } });
@@ -140,8 +129,8 @@ class BookPage extends CollectionPage {
       if (first) this.text(ctx, '首次出现在主线第 ' + first.id + ' 关', w / 2, y + height * .56, 14, '#1E7969');
       const by = y + height * .79 - 22;
       box(ctx, w / 2 - 78, by, 156, 44, 19, '#FFD275');
-      this.text(ctx, '去闯关 ›', w / 2, by + 22, 17, '#683712');
-      this.addTouchable({ x: w / 2 - 78, y: by, w: 156, h: 44, onTap: () => this.go('levels') });
+      this.text(ctx, first?'去闯关 ›':'去故事关 ›', w / 2, by + 22, 17, '#683712');
+      this.addTouchable({ x: w / 2 - 78, y: by, w: 156, h: 44, onTap: () => first?this.go('levels'):this.go('story',type) });
       return;
     }
     const caught = this.memory.catchCount[type] || 0;
@@ -180,11 +169,18 @@ class BookPage extends CollectionPage {
     this.scene(ctx, photo + 20, unlocked);
     this.profile(ctx, nav + photo, height, unlocked);
     const count = ORDER.filter(t => this.codex[t]).length;
-    this.text(ctx, '已收集  ' + count + ' / 5', left + 4, bottom - 24, 15, '#D9FFF5', 'left');
+    this.text(ctx, '图鉴 '+count+'/15 ›',left+43,bottom-24,13,'#D9FFF5');
+    const group=Math.floor(ORDER.indexOf(this.selected)/5);
+    this.addTouchable({x:left,y:bottom-46,w:88,h:44,onTap:()=>{
+      this.selected=ORDER[(group+1)%3*5]; this.talk='';
+    }});
+    box(ctx,left+91,bottom-41,width-196,33,16,'#BCFFDF');
+    this.text(ctx,'故事关 ›',left+91+(width-196)/2,bottom-25,14,'#175444');
+    this.addTouchable({x:left+91,y:bottom-46,w:width-196,h:44,onTap:()=>this.go('story',this.selected)});
     box(ctx, left + width - 102, bottom - 41, 102, 33, 17, '#FFDA84');
     this.text(ctx, '成就墙 ›', left + width - 51, bottom - 25, 15, '#693710');
     this.addTouchable({ x: left + width - 102, y: bottom - 46, w: 102, h: 44, onTap: () => this.go('achievements', this.selected) });
-    ORDER.forEach((type, i) => {
+    ORDER.slice(group*5,group*5+5).forEach((type, i) => {
       const x = left + i * (width - size) / 4;
       const active = this.selected === type;
       const image = this.images[PORTRAIT[type]];
