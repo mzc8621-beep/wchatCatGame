@@ -1,6 +1,11 @@
 // Orthographic projection. X and Z run along the walls, Y is height.
 // Draw opaque surfaces from the back corner towards the viewer.
 const palettes = {
+  sakura: { wall:'#ffdfdf', side:'#f6b2be', floor:'#efc8a9', edge:'#ba6d83', timber:'#a95c64', top:'#ffb8c6', fabric:'#f0809e', light:'#fff0cd', ink:'#7b3146', sky:'#a6dff2', rug:'#ffdee4' },
+  beach: { wall:'#fff0c7', side:'#8de1e2', floor:'#f3ce8f', edge:'#398798', timber:'#267585', top:'#73d6d1', fabric:'#24b9cb', light:'#fff8cf', ink:'#164557', sky:'#75dbfc', rug:'#f8df96' },
+  space: { wall:'#43407a', side:'#252453', floor:'#494e81', edge:'#121941', timber:'#313059', top:'#bfcbef', fabric:'#9485ff', light:'#adfbff', ink:'#20254b', sky:'#222258', rug:'#54528c' },
+  reef: { wall:'#aae8f3', side:'#54ccdb', floor:'#72b5bc', edge:'#0b688d', timber:'#106689', top:'#52d5dd', fabric:'#159bcd', light:'#ffe9ae', ink:'#0e3954', sky:'#228ac3', rug:'#8befde' },
+  arcade: { wall:'#423377', side:'#1c2047', floor:'#373059', edge:'#39145d', timber:'#232049', top:'#736bb1', fabric:'#ea538a', light:'#8aeaff', ink:'#15132a', sky:'#303269', rug:'#45336b' },
   wood: { wall: '#ffebca', side: '#ffd8a7', floor: '#edb578', edge: '#bf7044', timber: '#ba643a', top: '#ffbd6f', fabric: '#ff9451', light: '#ffde97', ink: '#703a2c', sky: '#84dff9', rug: '#ffda86' },
   plant: { wall: '#ddf7cb', side: '#a4ddbe', floor: '#e3c893', edge: '#479580', timber: '#387a65', top: '#95d8ac', fabric: '#4bb997', light: '#d7f57b', ink: '#164b47', sky: '#7ed9e8', rug: '#a8e5aa' },
   night: { wall: '#837fc2', side: '#55598f', floor: '#7476aa', edge: '#3d356b', timber: '#46417e', top: '#a3abff', fabric: '#9570ed', light: '#ffb7dd', ink: '#272450', sky: '#29316c', rug: '#c09bfb' },
@@ -144,6 +149,34 @@ function drawOffice(ctx, frame, slots, angle, layout, guests) {
       oval(.25,z,4+(i*7%9)*.18,.046,.05,white,'side');
     } else oval(.22,z,2.47,.26,.4+(i*7%5)*.13,i%2?'#74bc83':'#b9df86','side');
   }
+  const time=cam ? (cam.clock||0)/1000 : 0;
+  const flower=(x,z,y,r,plane)=>{
+    for(let i=0;i<5;i++){
+      const a=i*Math.PI*.4, v=Math.sin(a)*r;
+      oval(x+Math.cos(a)*r,z+(plane?0:v),y+(plane?v:0),r*.84,r*.84,'#fff3ef',plane);
+    }
+    oval(x,z,y,r*.62,r*.62,'#ffb650',plane);
+  };
+  if(slots.wall==='beach'){
+    block(.22,1.55,2.31,.01,4.9,1.52,night?'#183477':'#0dbcd2');
+    for(let i=0;i<10;i++)oval(.24,1.93+(i*1.73)%4.1,2.52+(i%4)*.32+.05*Math.sin(i+time),.26,.04,white,'side');
+  }
+  if(slots.wall==='reef'){
+    block(.22,1.55,2.31,.01,4.9,3.54,'#1588bb');
+    for(let i=0;i<7;i++){
+      const z=2+i*.64;
+      oval(.24,z,2.57,.18,.42+(i%3)*.21,i%2?'#47dcb0':'#158496','side');
+      oval(.24,z,2.7+(time*.47+i*1.34)%3,.065,.065,'#94edff','side');
+    }
+    for(let i=0;i<3;i++){
+      const phase=time*.62+i*2,z=4+Math.sin(phase)*1.64,y=3.24+i*.85;
+      const dx=Math.cos(phase)>0?1:-1;
+      face([[.25,z-.19*dx,y],[.25,z-.52*dx,y+.2],[.25,z-.52*dx,y-.2]],'#ffb34a');
+      oval(.25,z,y,.37,.2,i===1?'#ffe479':'#ff8845','side');
+      oval(.26,z,y,.065,.2,white,'side');
+      oval(.27,z+.19*dx,y+.03,.04,.05,'#381939','side');
+    }
+  }
   block(.23,3.9,2.2,.1,.15,3.75,white);
   block(.23,1.48,4.32,.1,5,.14,white);
   block(.04,1.14,2.02,.68,5.72,.21,wall.top);
@@ -158,6 +191,30 @@ function drawOffice(ctx, frame, slots, angle, layout, guests) {
   block(7.45,.05,4.25,2.24,.62,.15,wall.top);
   plant(8.97,.41,4.4,.92);
   for(let i=0;i<3;i++) block(7.6+i*.23,.19,4.4,.2,.38,.58+i*.13,['#fb8267','#8cc1bf','#ffcd69'][i]);
+  if(slots.wall==='sakura'){
+    for(let i=0;i<25;i++){
+      const x=.45+i*.4,y=6.78-.51*Math.sin(i*.35);
+      ball(x,.33,y,.39,i%2?'#fb95b2':'#ffb5c7');
+      if(i%2)flower(x,.67,y-.16,.14,'wall');
+    }
+    for(let i=0;i<12;i++){
+      const x=1+(i*.83)%8.6+.3*Math.sin(time+i);
+      oval(x,.49,6.4-(time*.6+i*1.7)%5.9,.08,.13,'#f784a0','wall');
+    }
+    flower(4.53,.38,4.86,.37,'wall');
+  }
+  if(slots.wall==='space'||slots.wall==='arcade'){
+    block(3.56,.34,4.13,2.88,.02,1.77,wall.sky);
+    if(slots.wall==='space'){
+      for(let i=0;i<23;i++)oval(3.67+i*1.29%2.65,.38,4.24+i*.54%1.56,.027,.027,white,'wall');
+      ball(5,.41,5,.48,'#ffa570');
+      oval(5,.48,5,.89,.062,'#ffe988','wall');
+      ball(5.98,.43,5.57,.14,'#86edff');
+    }else{
+      for(let i=0;i<14;i++)block(3.68+i*.19,.39,4.29,.13,.04,.23+Math.abs(Math.sin(i*.52+time*2)),i%2?'#ff59af':'#6cf6ff');
+      block(.2,.18,6.04,9.5,.08,.085,'#ff56c4');
+    }
+  }
   if(slots.wall==='plant') {
     for(let i=0;i<9;i++) {
       const x = .45+i*.28;
@@ -204,6 +261,13 @@ function drawOffice(ctx, frame, slots, angle, layout, guests) {
       oval(x,z,.13,.09,.09,'#ffaf20');
     }
   }
+  if(slots.floor==='sakura')for(let i=0;i<10;i++)flower(5+2.58*Math.cos(i*.628),4.8+2.04*Math.sin(i*.628),.13,.13);
+  if(['beach','reef','space','arcade'].includes(slots.floor)){
+    for(let i=0;i<32;i++){
+      const a=i*.19635;
+      oval(5+2.67*Math.cos(a),4.8+2.19*Math.sin(a),.13,.18,.105,i%2?floor.light:floor.fabric);
+    }
+  }
   plant(9,1.56,0,1.76);
   const points={wall:project(5,.3,5),floor:project(5.3,6.32,.1)};
   if(guests && guests.run){
@@ -244,6 +308,28 @@ function drawOffice(ctx, frame, slots, angle, layout, guests) {
   block(7.21,1.06,2.26,.12,.12,1.37,desk.timber);
   ball(7.27,1.15,3.68,.54,desk.light,.85);
   oval(7.27,1.15,3.47,.49,.48,'#fff5a4');
+  if(cam){
+    // Ceramic cup and dissipating steam.
+    if(!cam.helper){
+    oval(3.12,2.26,2.26,.39,.35,white);
+    ball(3.38,2.26,2.49,.12,desk.fabric,1.24);
+    ball(3.12,2.26,2.52,.26,desk.fabric,1.16);
+    oval(3.12,2.26,2.72,.22,.2,white);
+    oval(3.12,2.26,2.74,.18,.17,'#8c4a2e');
+    for(let i=0;i<7;i++){
+      const p=(time*.5+i/7)%1;
+      oval(3.12+.075*Math.sin(p*6+time),2.26,2.8+p*.82,.043,.09,'rgba(255,255,255,'+(.66-p*.65)+')','wall');
+    }
+    }
+    if(slots.desk==='sakura')flower(4.93,1.43,3.46,.28,'wall');
+    if(slots.desk==='space')ball(6.68,1.62,2.68,.35,'#ffae64');
+    if(slots.desk==='arcade'){
+      for(const x of [2.97,6.18]){
+        block(x,1.12,2.25,.42,.29,1,desk.ink);
+        for(const y of [2.52,2.98])ball(x+.21,1.43,y,.15,y>2.7?'#ff55c4':'#7fffff');
+      }
+    }
+  }
   if(cam&&slots.desk==='plant') {
     plant(6.65,.79,2.25,.76);
     plant(2.96,1.78,2.25,.5);
@@ -297,6 +383,12 @@ function drawOffice(ctx, frame, slots, angle, layout, guests) {
     }
     for(const x of [7.64,8.96])ball(x,4.92,.96,.3,bed.fabric,1.4);
   }
+  if(cam && cam.napper){
+    const [x,y]=project(8.3,5.65,.81);
+    const w=scale*2.15;
+    ctx.drawImage(cam.napper,x-w/2,y-w*(.93+.014*Math.sin(time*3)),w,w);
+    points.napper=[x,y-w*.4];
+  }
   if(guests && !guests.sleep)return;
   ball(8.61,5.39,1.06,.69,'#ffad55',.72);
   const [hx,hy]=project(7.95,5.9,1.29);
@@ -331,6 +423,18 @@ function drawOffice(ctx, frame, slots, angle, layout, guests) {
       z=b+1.5+(name==='desk'&&r%2===1?2:0);
     }
     return x*s+z*c;
+  }
+  if(cam && cam.helper){
+    const [x,z,r]=layout.desk;
+    const dx=[1.68, .55, -1.68, -.55][r], dz=[-.55,1.68,.55,-1.68][r];
+    const px=x+(r%2?1.5:3.5)-dx,pz=z+(r%2?3.5:1.5)-dz;
+    parts.push(['visitor',x+(r%2?1.5:3.5),z+(r%2?3.5:1.5)+.01,2.26,()=>{
+      const [a,b]=project(px,pz,2.26);
+      const w=scale*1.94;
+      oval(px,pz,2.27,.7,.53,shadow);
+      ctx.drawImage(cam.helper,a-w/2,b-w*(.91+.02*Math.sin(time*2)),w,w);
+      points.helper=[a,b-w*.4];
+    }]);
   }
   if(cam&&cam.cat){
     const cat=cam.cat;

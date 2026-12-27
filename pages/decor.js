@@ -13,7 +13,8 @@ const NAMES = { wall: '挂画', floor: '地毯', desk: '书桌', chair: '椅子'
 const STYLES = { wood: '原木', night: '夜色', plant: '绿植' };
 const company = require('../core/company');
 const {camera, Visitor} = require('../core/room');
-const {MATCH_MOTION_PATHS} = require('../data/cat-assets');
+const life = require('../core/room-life');
+const Storage = require('../core/storage');
 const {readSettings} = require('../core/settings');
 
 class DecorPage extends BasePage {
@@ -32,11 +33,9 @@ class DecorPage extends BasePage {
     this.moved = require('../core/season').progress().count;
     this.badge = require('../core/weekly').read().wear;
     this.catIndex = 0;
-    const codex = require('../core/progress').readCodex();
-    this.residents = ['orange'];
-    for (const [id,key] of Object.entries({black:'flash',milk:'milk',snow:'rice',tiger:'tiger'})) {
-      if (codex[id]) this.residents.push(key);
-    }
+    this.residents=life.residents();
+    this.pinned=life.pinned(this.stats.count);
+    this.themePage=0;
     this.guest = PEOPLE.find(p => p.id === this.query.guest);
   }
 
@@ -46,13 +45,9 @@ class DecorPage extends BasePage {
     const photo=require('../data/staff').find(p=>p.id===require('../core/storage').get('deskPhoto'));
     const paths={...HOME_FURNITURE_PATHS};
     if(photo) paths.photo=require('../data/kit-assets').KIT_ASSET_PATHS[photo.image];
-    const frames = {};
-    for (const [name,path] of Object.entries(MATCH_MOTION_PATHS)) {
-      if(this.residents.includes(name.split('_')[0]) && /_(walk|breath)_/.test(name)) frames[name]=path;
-    }
     if(this.moved===5)paths.moving=require('../data/kit-assets').KIT_ASSET_PATHS.moving;
     const assets = (packs,map) => ensurePacks(packs).then(()=>loadImages(map)).catch(()=>({}));
-    return Promise.all([assets(photo||paths.moving?['home','kit']:['home'],paths),assets(['anim'],frames)]).then(([art,cats])=>{
+    return Promise.all([assets(photo||paths.moving?['home','kit']:['home'],paths),life.loadResidents(this.residents).catch(()=>({}))]).then(([art,cats])=>{
       if (!this.alive) return;
       this.images = {...art,...cats};
       this.ready = true;
@@ -220,17 +215,13 @@ class DecorPage extends BasePage {
     const bar=bottom-46,themeY=bar-(compact?62:76);
     const slots={...this.decor.slots},preview=this.preview;
     if(preview)(this.slot?[this.slot]:SLOTS).forEach(k=>slots[k]=preview.id);
-    const dark=(slots.wall==='night') !== !!this.room.night;
+    const dark=life.darkRoom(slots,this.room);
     const cam=this.cam=camera(w,h,this.angle,themeY-17);
     cam.dark=dark;
     cam.grid=this.drag&&this.slot;
     cam.invalid=this.invalid;
-    const cat=this.visitor;
-    const walking=cat.route.length>0;
-    const pose=walking?'walk':'breath';
-    const frame=1+Math.floor(this.clock/(walking?85:370))%(walking?8:6);
-    cam.sprite=this.images[this.residents[this.catIndex]+'_'+pose+'_'+frame];
-    if(cam.sprite&&!this.drag)cam.cat=cat;
+    if(!this.drag)life.populate(cam,this.images,this.residents,this.catIndex,this.visitor,this.clock,
+      this.clock<this.waveUntil?'cat':null);
     const points=drawOffice(ctx,{camera:cam,x:0,y:0,w,h},slots,this.angle,this.drag||this.room,{sleep:false});
     if(this.moved>=3){
       const [x,y]=points.wall;
@@ -272,7 +263,7 @@ class DecorPage extends BasePage {
         const [x,y]=points[slot];
         const size=Math.min(w*.2,slot==='floor'?46:72);
         const hit={slot,name:slot,x:Math.max(0,Math.min(w-size,x-size/2)),
-          y:Math.max(line+46-size/2,Math.min(themeY-38-size/2,y-size/2)),w:size,h:size,onTap:()=>this.select(slot)};
+          y:Math.max(line+(x>=w-95?96:46)-size/2,Math.min(themeY-48-size/2,y-size/2)),w:size,h:size,onTap:()=>this.select(slot)};
         this.hotspots.push(hit);
         this.touchables.push(hit);
         if(this.slot===slot&&!this.drag){
@@ -284,8 +275,9 @@ class DecorPage extends BasePage {
         const [x,y]=points.cat;
         tap('cat',Math.max(0,Math.min(w-50,x-25)),Math.max(top,Math.min(bottom-50,y-25)),50,50,()=>{
           this.catIndex=(this.catIndex+1)%this.residents.length;
-          this.notice='喵！';
-          require('../core/audio').playCatSfx(this.residents[this.catIndex]);
+          this.notice=life.greet(this.residents[this.catIndex]);
+          this.refresh();
+          if(!this.still)this.waveUntil=this.clock+1100;
         });
       }
     }
@@ -302,26 +294,40 @@ class DecorPage extends BasePage {
     });
     if(!preview){
       pill('lighting',dark?'日光':'夜灯',w-76,line,64,()=>this.change({...this.room,night:!this.room.night}));
+      pill('pin',this.pinned===this.index?'还原首页':'设为首页',w-94,line+47,82,()=>{
+        const next=this.pinned===this.index?-1:this.index;
+        if(!Storage.set('roomOnHome',next)){this.notice='保存失败，请重试';return;}
+        this.pinned=next;
+        this.notice=next===-1?'已恢复经典首页':'已设为首页 · 布局同步更新';
+      });
       if(this.undo.length)pill('undo','撤销',w-145,line,61,()=>this.change(this.undo[this.undo.length-1],true));
     }
     const movable=!!company.sizes[this.slot];
     const hint=this.notice||(preview?'预览 · '+preview.name+(this.slot?' · 单买'+NAMES[this.slot]:' · 整套'):
       this.slot?NAMES[this.slot]+(movable?' · 拖动摆放，点下方换款':' · 点下方换款'):
-      this.guest?this.guest.name+'喜欢'+STYLES[this.guest.style]+NAMES[this.guest.slot]:'拖动家具布置 · 滑动空处转视角');
-    const hintW=Math.min(width,hint.length*13+28);
-    box(ctx,mid-hintW/2,themeY-34,hintW,26,13,'rgba(63,35,37,.72)');
-    text(hint,mid,themeY-21,12,'#FFF8E8');
+      this.guest?this.guest.name+'喜欢'+STYLES[this.guest.style]+NAMES[this.guest.slot]:'拖家具布置 · 滑空处转视角');
+    const group=THEMES.slice(this.themePage*3,this.themePage*3+3);
     const gap=7,tw=(width-2*gap)/3;
-    THEMES.forEach((theme,i)=>{
-      const x=left+i*(tw+gap),pal=palettes[theme.id],bh=bar-themeY-9;
+    const banner=width-92;
+    const label=hint.length*12>banner-6?11:12;
+    box(ctx,left,themeY-39,banner,32,16,'rgba(63,35,37,.78)');
+    text(hint,left+banner/2,themeY-23,Math.min(label,(banner-6)/hint.length),'#FFF8E8');
+    box(ctx,w-left-86,themeY-39,86,32,16,'#286454');
+    text('主题 '+(this.themePage+1)+'/3 ›',w-left-43,themeY-23,13,'#fff7dc');
+    tap('nextThemes',w-left-86,themeY-45,86,44,()=>{
+      this.themePage=(this.themePage+1)%Math.ceil(THEMES.length/3);
+      this.preview=null;this.notice='';
+    });
+    group.forEach((theme,i)=>{
+      const x=left+(i+(3-group.length)/2)*(tw+gap),pal=palettes[theme.id],bh=bar-themeY-9;
       const price=priceFor(this.decor,theme,this.slot);
       const active=this.slot?slots[this.slot]===theme.id:SLOTS.every(k=>slots[k]===theme.id);
       box(ctx,x,themeY+3,tw,bh,16,'rgba(65,33,25,.55)');
       box(ctx,x,themeY,tw,bh,16,active?'#FFB02D':'#FFF7DE');
       box(ctx,x+3,themeY+3,tw-6,bh-6,13,gradient(ctx,themeY,bh,pal.wall,pal.side));
-      const ink=i===1?'#FFFFFF':pal.ink;
+      const ink=['space','arcade','night'].includes(theme.id)?'#FFFFFF':pal.ink;
       text(theme.name,x+tw/2,themeY+bh*.33,compact?14:16,ink);
-      text(price?price+' 金币':active?'✓ 使用中':'换上',x+tw/2,themeY+bh*.71,12,ink);
+      text(preview&&preview.id===theme.id?'预览中':price?price+' 金币':active?'✓ 使用中':'换上',x+tw/2,themeY+bh*.71,12,ink);
       tap(theme.id,x,themeY,tw,bh,()=>this.choose(theme));
     });
     if(preview){

@@ -1,3 +1,7 @@
+const life = require('../core/room-life');
+const company = require('../core/company');
+const {camera,Visitor} = require('../core/room');
+const {drawOffice} = require('../core/office');
 const BasePage = require('./base');
 const { chapterOf } = require('../data/chapters');
 const MatchSave = require('../core/match-save');
@@ -75,12 +79,25 @@ class HomePage extends BasePage {
     this.arcadeHint = run && run.phase !== 'over'
       ? (run.phase === 'pick' ? '无尽 · 待选强化' : '无尽 · 第 ' + run.floor + ' 层')
       : '无尽 · 逃脱 · 创作';
-    this.companyLevel = require('../core/company').growth().level;
+    const growth=company.growth();
+    this.companyLevel=growth.level;
+    const index=life.pinned(growth.count);
+    if(index>=0) {
+      this.pinned=index;
+      this.frameMs=65;
+      this.room=company.load(index);
+      this.slots=readDecor().slots;
+      this.residents=life.residents();
+      this.visitor=new Visitor(this.room);
+      this.roomClock=0;
+      this.roomTick=Date.now();
+      this.roomImages={};
+    }
     this.coins = readCoins();
     this.noteText = this.greetText();
     if (this.noteText !== '我去接水，真的。') this.noteUntil = Date.now() + 2400;
     this.layoutAll();
-    ensurePacks(['home', 'cats', 'kit', 'audio', 'extra']).then(() => loadImages({
+    return ensurePacks(['home', 'cats', 'kit', 'audio', 'extra']).then(() => loadImages({
       ...HOME_ASSET_PATHS,
       mint: KIT_ASSET_PATHS.mint,
       ...HOME_FURNITURE_PATHS,
@@ -91,7 +108,11 @@ class HomePage extends BasePage {
       star: KIT_ASSET_PATHS.star,
       empty: KIT_ASSET_PATHS.empty,
     }))
-      .then((images) => {
+      .then(async (images) => {
+        if(this.room){
+          try{this.roomImages=await life.loadResidents(this.residents);}
+          catch(_){this.room=null;}
+        }
         if (!this.alive) return;
         this.images = images;
         Object.keys(images).forEach((key) => {
@@ -138,7 +159,14 @@ class HomePage extends BasePage {
     if (!this.ready) return;
     if (this.app.hidden) return;
     const clock = Date.now();
-    this.updateTheater(clock);
+    if(this.room){
+      const dt=Math.min(120,clock-this.roomTick);
+      this.roomTick=clock;
+      if(!this.reducedMotion&&!this.pressed&&!this.checkinOpen&&!this.settingsOpen&&!this.dailyOpen){
+        this.roomClock+=dt;
+        this.visitor.tick(dt);
+      }
+    }else this.updateTheater(clock);
     this.updateBelly(clock);
     this.updateFurniture(clock);
     playOffice();
@@ -241,7 +269,7 @@ class HomePage extends BasePage {
   layoutLogo(uiScale, shortScreen, safe) {
     const logo = this.nodes.logo;
     const coins = this.nodes.coins;
-    const scale = shortScreen ? 0.81 : 0.9;
+    const scale = this.room ? (shortScreen ? .42 : .56) : (shortScreen ? .81 : .9);
     logo.w = 720 * uiScale * scale;
     logo.h = logo.w * (this.images.logo ? this.images.logo.height / this.images.logo.width : 424 / 730);
     logo.x = (this.layout.w - logo.w) / 2;
@@ -300,7 +328,22 @@ class HomePage extends BasePage {
 
   bindHits() {
     const clickable = HOME_SPRITES.filter((item) => item.clickable);
-    clickable.filter((sprite) => sprite.layer === 'scene').forEach((sprite) => {
+    if(this.room){
+      this.roomHits={};
+      for(const [i,name] of ['cat','napper','helper'].entries()){
+        if(i>=this.residents.length)break;
+        const target={name,x:-100,y:-100,w:56,h:56,onTap:()=>{
+          this.noteText=life.greet(this.residents[i]);
+          this.coins=readCoins();
+          this.noteUntil=Date.now()+1700;
+          this.reaction=name;
+          this.reactionUntil=this.roomClock+1000;
+        }};
+        this.touchables.push(target);
+        this.roomHits[name]=target;
+      }
+    }
+    clickable.filter((sprite) => !this.room && sprite.layer === 'scene').forEach((sprite) => {
       const motion = sprite.name === 'orange' ? this.motionNodes.orange : null;
       const node = motion || this.nodes[sprite.name];
       const bound = motion
@@ -319,7 +362,7 @@ class HomePage extends BasePage {
         onTap: () => this.handleAction(sprite.action),
       });
     });
-    this.bindFurnitureHits();
+    if(!this.room)this.bindFurnitureHits();
     clickable.filter((sprite) => sprite.layer !== 'scene').forEach((sprite) => {
       const node = this.nodes[sprite.name];
       const bound = ['start', 'arcade', 'daily'].includes(sprite.name) ? { x: 0, y: 0, w: 1, h: 1 } : this.bounds[sprite.name] || { x: 0.08, y: 0.08, w: 0.84, h: 0.84 };
@@ -499,7 +542,7 @@ class HomePage extends BasePage {
 
     if (action === 'decorate') {
       playSfx('click');
-      this.app.navigateTo('decor', { replace: true });
+      this.app.navigateTo('decor', { replace: true, query:{room:this.pinned} });
       return;
     }
     if (action === 'shop' || action === 'openWallet') {
@@ -603,7 +646,26 @@ class HomePage extends BasePage {
     drawFurniture(ctx, this.images, readDecor().slots, this.scene.x, this.scene.y, this.scene.scale, skip);
   }
 
+  drawRoom(ctx){
+    const {w,h}=this.layout, angle=.39;
+    const base=this.nodes.daily.y;
+    const cam=camera(w,h,angle,base);
+    cam.dark=life.darkRoom(this.slots,this.room);
+    life.populate(cam,this.roomImages,this.residents,0,this.visitor,this.roomClock,
+      !this.reducedMotion&&this.roomClock<this.reactionUntil?this.reaction:null);
+    const points=drawOffice(ctx,{x:0,y:0,w,h,camera:cam},this.slots,angle,this.room,{sleep:false});
+    if(cam.dark){
+      ctx.fillStyle='rgba(33,26,88,.24)';
+      ctx.fillRect(0,0,w,h);
+    }
+    for(const [name,hit] of Object.entries(this.roomHits)){
+      const point=points[name];
+      if(point){hit.x=point[0]-28;hit.y=point[1]-28;}
+    }
+  }
+
   drawScene(ctx) {
+    if(this.room)return this.drawRoom(ctx);
     this.drawOffice(ctx);
 
     const clipY = this.scene.y + HOME_DESIGN.deskLine * this.scene.scale;
@@ -1162,8 +1224,8 @@ class HomePage extends BasePage {
     if (Date.now() > this.noteUntil) return;
     const orange = this.motionNodes.orange || this.nodes.orange;
     const text = this.noteText;
-    const x = orange.x + orange.w * 0.58;
-    const y = orange.y + orange.h * 0.18;
+    const x = this.room ? this.layout.w/2 : orange.x + orange.w * 0.58;
+    const y = this.room ? this.nodes.daily.y-31 : orange.y + orange.h * 0.18;
     ctx.save();
     ctx.font = 'bold 16px sans-serif';
     const tw = Math.min(180, ctx.measureText(text).width + 24);

@@ -269,6 +269,11 @@ class App {
           this.rafId = null;
           return;
         }
+        if (page.frameMs && Date.now() - (page.lastFrame || 0) < page.frameMs) {
+          this.rafId = raf(tick);
+          return;
+        }
+        if (page.frameMs) page.lastFrame = Date.now();
         if (page.update) page.update(time || Date.now());
         if (page !== this.currentPage || this.hidden) return;
         this.render();

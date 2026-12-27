@@ -2,13 +2,18 @@ const Storage = require('./storage');
 const { readWallet } = require('./wallet');
 const { HOME_FURNITURE } = require('../data/home-layout');
 
-const STYLES = ['wood', 'night', 'plant'];
 const SLOTS = ['wall', 'floor', 'desk', 'chair', 'bed'];
 const THEMES = [
   { id: 'wood', name: '原木工位', price: 0, tint: '' },
   { id: 'night', name: '加班夜色', price: 280, tint: 'rgba(48, 62, 96, 0.22)' },
   { id: 'plant', name: '绿植角落', price: 480, tint: 'rgba(72, 128, 78, 0.18)' },
+  { id:'sakura', name:'樱花小屋', price:350 },
+  { id:'beach', name:'海边度假', price:400 },
+  { id:'space', name:'星际工位', price:600 },
+  { id:'reef', name:'猫咪鱼馆', price:550 },
+  { id:'arcade', name:'电竞小屋', price:500 },
 ];
+const STYLES = THEMES.map(t=>t.id);
 
 function defaultSlots(style = 'wood') {
   const slots = {};
@@ -135,7 +140,7 @@ function cycleSlot(slot) {
 
 function furnitureDrawRect(images, slot, style, originX, originY, scale) {
   const item = HOME_FURNITURE.find((entry) => entry.slot === slot);
-  const image = images && images[`${slot}_${style || 'wood'}`];
+  const image = images && (images[`${slot}_${style || 'wood'}`] || images[slot+'_wood']);
   if (!item || !image) return null;
   const boxW = item.w * scale;
   const boxH = item.h * scale;
@@ -149,7 +154,7 @@ function furnitureDrawRect(images, slot, style, originX, originY, scale) {
 }
 
 function drawFurnitureSlot(ctx, images, slot, style, originX, originY, scale) {
-  const image = images[`${slot}_${style || 'wood'}`];
+  const image = (images[`${slot}_${style || 'wood'}`] || images[slot+'_wood']);
   const rect = furnitureDrawRect(images, slot, style, originX, originY, scale);
   if (!image || !rect) return;
   ctx.drawImage(image, rect.x, rect.y, rect.w, rect.h);

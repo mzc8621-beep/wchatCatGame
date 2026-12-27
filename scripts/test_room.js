@@ -55,3 +55,29 @@ for(const [width,height,top,bottom] of [[320,568,20,568],[375,667,20,667],[390,8
   assert.deepEqual(company.load(1),room);
 }
 console.log('Room paths, drag, cancel, collision, rotation, undo, picker and persistence passed');
+
+const life=require('../core/room-life');
+const {THEMES,readDecor,buy,priceFor}=require('../core/decor');
+const {readCoins}=require('../core/wallet');
+data.cat_game_coins=5000;
+data.cat_game_codex={orange:true,black:true,milk:true,tiger:true};
+const list=life.residents();
+assert.equal(list.length,4);
+const cam={};
+life.populate(cam,{orange_breath_1:'walk',flash_sleepy:'sleep',milk_look:'work'},list,0,cat,0);
+assert.equal(cam.napper,'sleep');
+assert.equal(cam.helper,'work');
+assert.equal(THEMES.length,8);
+for(const t of THEMES.slice(3)){
+  const coins=readCoins();
+  assert(buy(t.id,'desk'));
+  assert.equal(priceFor(readDecor(),t),t.price*.8);
+  assert(buy(t.id));
+  assert(!buy(t.id));
+  assert.equal(readCoins(),coins-t.price);
+  assert(Object.values(readDecor().slots).every(style=>style===t.id));
+}
+assert.equal(life.pinned(1),-1);
+data.cat_game_roomOnHome=1;
+assert.equal(life.pinned(1),-1);
+assert.equal(life.pinned(2),1);
