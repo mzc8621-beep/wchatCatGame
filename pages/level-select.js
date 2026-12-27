@@ -1,6 +1,6 @@
 const BasePage = require('./base');
 const { chapters, chapterOf } = require('../data/chapters');
-const { drawSkyline } = require('../core/night');
+const drawMap = require('./chapter-map');
 const TRIALS = [71, 75, 83];
 const LEVELS = require('../data/levels');
 const { readSettings } = require('../core/settings');
@@ -13,7 +13,7 @@ const {
   markSelected,
   MAX_STARS,
 } = require('../core/progress');
-const { LEVEL_DESIGN, LEVEL_ASSET_PATHS } = require('../data/level-assets');
+const { LEVEL_ASSET_PATHS } = require('../data/level-assets');
 const { EXTRA_ASSET_PATHS, drawTallCover } = require('../data/extra-assets');
 const { chestState, claimChest } = require('../core/chests');
 const { addCoins } = require('../core/wallet');
@@ -49,10 +49,15 @@ class LevelSelectPage extends BasePage {
     this.pageCount = Math.max(1, Math.ceil(this.chapterLevels().length / PAGE_SIZE));
     const localIndex = current - chapterOf(current).first;
     this.page = Math.min(this.pageCount - 1, Math.floor(localIndex / PAGE_SIZE));
+    const returning=this.query.mapPage;
+    if(returning&&[1,2,3].includes(returning.chapter)&&(returning.chapter===3||this.chapterUnlocked(returning.chapter))){
+      this.chapter=returning.chapter;
+      this.pageCount=Math.ceil(this.chapterLevels().length/PAGE_SIZE);
+      this.page=Math.min(this.pageCount-1,Math.max(0,returning.page));
+    }
     this.layoutScene();
     require('../core/packs').ensurePacks(['level', 'kit', 'extra', 'audio']).then(() => loadImages({
       ...LEVEL_ASSET_PATHS,
-      ch2_select: EXTRA_ASSET_PATHS.ch2_select,
       ch2_atrium: EXTRA_ASSET_PATHS.ch2_atrium,
       chest_closed: EXTRA_ASSET_PATHS.chest_closed,
       chest_open: EXTRA_ASSET_PATHS.chest_open,
@@ -62,7 +67,7 @@ class LevelSelectPage extends BasePage {
         if (!this.alive) return;
         this.images = images;
         this.ready = true;
-        this.atriumOpen = this.chapter === 2;
+        this.atriumOpen = this.chapter === 2 && !returning;
         this.seenAtrium = this.atriumOpen;
         this.layoutScene();
         this.app.render();
@@ -120,37 +125,29 @@ class LevelSelectPage extends BasePage {
     const h = info.windowHeight;
     this.layout = { w, h };
 
-    const widthScale = w / LEVEL_DESIGN.width;
-    const fitScale = Math.min(widthScale, h / LEVEL_DESIGN.height);
-    const tall = LEVEL_DESIGN.height * widthScale < h - 1;
-    this.scene = {
-      scale: tall ? widthScale : fitScale,
-      tall,
-      x: tall ? 0 : (w - LEVEL_DESIGN.width * fitScale) / 2,
-      y: tall ? 0 : (h - LEVEL_DESIGN.height * fitScale) / 2,
-      extra: tall ? h - LEVEL_DESIGN.height * widthScale : 0,
-    };
-
     const safe = info.safeArea || {};
+    let menu;
+    try { menu=wx.getMenuButtonBoundingClientRect(); } catch (_) {}
     const top = (safe.top || 0) + 4;
-    const bottom = Math.min(h - 12, (safe.bottom || h) - 6, h - (this.chapter === 2 ? 244 : 145) * this.scene.scale);
+    const bottom = Math.min(h - 12, (safe.bottom || h) - 6);
     this.backRect = { x: 12, y: top, w: 44, h: 44 };
-    const tabY = Math.max(top + 46, 166 * this.scene.scale);
+    this.mirrorBtn = { x: 64, y: top, w: Math.min(138,(menu?menu.left:w-96)-70), h: 44 };
+    const tabY = Math.max(top + 51, menu?menu.bottom+6:0);
     const tabW = Math.min(125, (w - 40) / 3);
     this.chapterTabs = chapters.map(({ id: chapter }) => ({
-      chapter, x: w / 2 - tabW / 2 + (chapter - 2) * (tabW + 5), y: tabY, w: tabW, h: 40,
+      chapter, x: w / 2 - tabW / 2 + (chapter - 2) * (tabW + 5), y: tabY, w: tabW, h: 44,
     }));
-    this.statsY = Math.max(tabY + 64, 461 * this.scene.scale);
+    this.statsY = tabY + 67;
     this.footerY = bottom - 44;
-    const gridY = this.statsY + 21;
-    const rowH = (this.footerY - gridY) / 4;
-    const size = Math.min(w * 0.224, (rowH - 5) / 1.07);
+    const gridY = this.statsY + 20;
+    const rowH = (this.footerY - gridY - 6) / 4;
+    const size = Math.min(w * .203, rowH * .734);
     this.nodes = this.pageLevels().map((level, index) => {
-      const col = index === 9 ? 1 : index % 3;
+      const col = index === 9 ? 1 : index >= 3 && index < 6 ? 5-index : index % 3;
       const row = Math.floor(index / 3);
       return {
         level, index, w: size, h: size * 1.07,
-        x: w * (0.22 + col * 0.28) - size / 2,
+        x: w * (.196 + col * .282 + (row === 3 ? .022 : row % 2 * .044)) - size / 2,
         y: gridY + (row + 0.5) * rowH - size * 0.535,
       };
     });
@@ -159,7 +156,7 @@ class LevelSelectPage extends BasePage {
     }));
     const lastY = gridY + rowH * 3.5;
     const side = Math.min(size, w * 0.23);
-    this.sideSlots = [0.22, 0.78].map(cx => ({
+    this.sideSlots = [0.218, 0.782].map(cx => ({
       x: w * cx - side / 2, y: lastY - side / 2, w: side, h: side,
     }));
     this.starTarget = this.chapterLevels().find(level =>
@@ -260,6 +257,12 @@ class LevelSelectPage extends BasePage {
   }
 
   hitTest(x, y) {
+    if(this.inRect(x,y,this.mirrorBtn)){
+      return {name:'mirror',...this.mirrorBtn,onTap:()=>{
+        const origin={...this.query,mapPage:{chapter:this.chapter,page:this.page}};
+        this.app.navigateTo('mirror',{replace:true,query:{origin}});
+      }};
+    }
     for (const btn of this.pageButtons) {
       if (this.inRect(x, y, btn) && this.page + btn.delta >= 0 && this.page + btn.delta < this.pageCount) {
         return { name: 'page', ...btn, onTap: () => this.turnPage(btn.delta) };
@@ -337,11 +340,11 @@ class LevelSelectPage extends BasePage {
       return;
     }
     if (!this.ready) {
-      this.drawText(ctx, '正在打开关卡夹...', w / 2, h / 2, { size: 18, bold: true, color: '#633722' });
+      this.drawText(ctx, '正在展开地图…', w / 2, h / 2, { size: 18, bold: true, color: '#633722' });
       return;
     }
 
-    this.drawDesk(ctx);
+    drawMap(ctx,this);
     this.drawHud(ctx);
     this.drawChapters(ctx);
     this.drawStarHunt(ctx);
@@ -378,44 +381,8 @@ class LevelSelectPage extends BasePage {
       this.drawPanel(ctx, { ...tab, radius: 20, fill: active ? '#FFAC50' : '#FFF8ED',
         border: active ? '#C36123' : '#D9B68B' });
       this.drawText(ctx, tab.chapter === 3 && locked ? '夜班试玩' : chapters[tab.chapter - 1].name,
-        tab.x + tab.w / 2, tab.y + 20, { size: 14, bold: true, color: locked && tab.chapter !== 3 ? '#866F60' : '#542B1C' });
+        tab.x + tab.w / 2, tab.y + 22, { size: 14, bold: true, color: locked && tab.chapter !== 3 ? '#866F60' : '#542B1C' });
     });
-  }
-
-  drawDesk(ctx) {
-    if (this.chapter === 3) {
-      const { w, h } = this.layout;
-      drawSkyline(ctx, w, h);
-      const y = this.statsY - 28;
-      this.drawPanel(ctx, { x: 13, y, w: w - 26, h: this.footerY + 47 - y, radius: 26,
-        fill: '#F3ECFF', border: '#AB95EE' });
-      return;
-    }
-    if (this.chapter === 2) {
-      const image = this.images.ch2_select;
-      const { w, h } = this.layout;
-      const cap = Math.floor(image.height * 0.36);
-      const end = Math.min(h * 0.4, cap * w / image.width);
-      ctx.drawImage(image, 0, 0, image.width, cap, 0, 0, w, end);
-      ctx.drawImage(image, 0, cap, image.width, image.height - 2 * cap, 0, end, w, h - 2 * end);
-      ctx.drawImage(image, 0, image.height - cap, image.width, cap, 0, h - end, w, end);
-      return;
-    }
-    const image = this.images.desk;
-    const { scale, tall, extra, x, y } = this.scene;
-    if (!tall) {
-      ctx.drawImage(image, x, y, LEVEL_DESIGN.width * scale, LEVEL_DESIGN.height * scale);
-      return;
-    }
-    const topH = LEVEL_DESIGN.sliceTop * scale;
-    const midSrcY = LEVEL_DESIGN.sliceTop;
-    const midSrcH = LEVEL_DESIGN.sliceBottom - LEVEL_DESIGN.sliceTop;
-    const midDstH = midSrcH * scale + extra;
-    const botSrcY = LEVEL_DESIGN.sliceBottom;
-    const botH = (LEVEL_DESIGN.height - LEVEL_DESIGN.sliceBottom) * scale;
-    ctx.drawImage(image, 0, 0, LEVEL_DESIGN.width, LEVEL_DESIGN.sliceTop, 0, 0, LEVEL_DESIGN.width * scale, topH);
-    ctx.drawImage(image, 0, midSrcY, LEVEL_DESIGN.width, midSrcH, 0, topH, LEVEL_DESIGN.width * scale, midDstH);
-    ctx.drawImage(image, 0, botSrcY, LEVEL_DESIGN.width, LEVEL_DESIGN.height - botSrcY, 0, topH + midDstH, LEVEL_DESIGN.width * scale, botH);
   }
 
   drawHud(ctx) {
@@ -429,7 +396,7 @@ class LevelSelectPage extends BasePage {
     const cleared = levels.filter(level => isCleared(this.progress, level.id)).length;
     const stars = levels.reduce((n, level) => n + starCount(this.progress, level.id), 0);
     const opts = { size: w < 360 ? 13 : 15, bold: true };
-    const medals=levels.filter(level=>this.progress.medals[level.id]).length;
+    const medals=levels.filter(level=>this.progress.medals?.[level.id]).length;
     const label=this.chapter===3?`通关 ${cleared} · 金章 ${medals}/20`:`已通关  ${cleared} / ${levels.length}`;
     this.drawText(ctx,label,w*.29,this.statsY,opts);
     ctx.drawImage(this.images.star, w * 0.59, this.statsY - 11, 22, 22);
@@ -487,7 +454,7 @@ class LevelSelectPage extends BasePage {
       const lockX = node.x + node.w / 2 - lockW / 2;
       const lockY = node.y + node.h * 0.68 - lockW / 2;
       const shake = this.lockShake[node.level.id];
-      const dx = shake ? Math.sin((Date.now() - shake.start) / 28) * 5 * this.scene.scale : 0;
+      const dx = shake ? Math.sin((Date.now() - shake.start) / 28) * 5 * (this.layout.w / 941) : 0;
       ctx.drawImage(this.images.lock, lockX + dx, lockY, lockW, lockW);
     } else if (state === 'cleared') {
       const stars = starCount(this.progress, node.level.id);

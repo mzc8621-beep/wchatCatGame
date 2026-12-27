@@ -24,6 +24,7 @@ const {
 const routes = {
   visit:require('../pages/visit'),
   sprint:require('../pages/sprint'),
+  mirror:require('../pages/mirror'),
   boss:require('../pages/boss'),
   season:require('../pages/season'),
   studio:require('../pages/studio'),
@@ -241,7 +242,7 @@ class App {
     if (routeName === 'arcade' || routeName === 'endless' || routeName === 'home' || routeName === 'levels' || routeName === 'cafe' || routeName === 'book' || routeName === 'result' || routeName === 'rank' || routeName === 'achievements' || routeName === 'loading') {
       playBgm('home');
     }
-    if (routeName === 'game' || routeName === 'boss' || routeName === 'sprint') playBgm(query.mode === 'daily' ? 'daily' : 'game');
+    if (routeName === 'game' || routeName === 'mirror' || routeName === 'boss' || routeName === 'sprint') playBgm(query.mode === 'daily' ? 'daily' : 'game');
     this.render();
     this.syncLoop();
   }

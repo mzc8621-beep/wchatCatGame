@@ -448,6 +448,14 @@ class GameEngine {
     return shift ? shift.cells.filter(cell => !this.spentTiles.has(key(cell.row, cell.col))) : [];
   }
 
+  mirrorCell(row,col){
+    const mode=this.level.mirror;
+    if(!mode)return null;
+    const r=mode==='horizontal'||mode==='center'?this.rows-1-row:row;
+    const c=mode==='vertical'||mode==='center'?this.cols-1-col:col;
+    return (r!==row||c!==col)&&this.canPlaceOn(r,c).ok?[r,c]:null;
+  }
+
   placeObstacle(row, col, brew = false) {
     if (this.plateBlocked(row, col)) return { ok: false, reason: '猫咪在闸口，暂时不能落闸' };
     const check = this.canPlaceOn(row, col);
@@ -473,6 +481,11 @@ class GameEngine {
     const tiles = this.activeTiles();
     const tile = tiles.find(cell => cell.row === row && cell.col === col);
     let bonus = '';
+    if(this.level.mirror){
+      const other=this.mirrorCell(row,col);
+      if(other)this.playerBlocks.add(key(...other));
+      bonus=other?'镜像生效 · 放下两箱':'没有可用镜像格 · 只放一箱';
+    }
     if (tile) {
       this.spentTiles.add(key(row, col));
       const kind = this.level.shift.kind;

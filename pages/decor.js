@@ -28,6 +28,7 @@ class DecorPage extends BasePage {
     this.index = Number.isInteger(this.query.room) && this.query.room >= 0 && this.query.room < this.stats.count ? this.query.room : 0;
     this.room = company.load(this.index);
     this.crowned=require("../core/boss").progress().crowned;
+    this.crystals=require('../core/mirror').scores().every(Boolean);
     this.undo = [];
     this.visitor = new Visitor(this.room);
     this.still = readSettings().reducedMotion;
@@ -275,6 +276,7 @@ class DecorPage extends BasePage {
     cam.dark=dark;
     if(this.room.autoLight)cam.daylight=life.daylight();
     cam.crowned=this.crowned;
+    cam.crystals=this.crystals;
     cam.grid=this.drag&&(this.playMode?this.dragSlot:this.slot);
     cam.invalid=this.invalid;
     if(!this.drag)life.populate(cam,this.images,this.residents,this.catIndex,this.visitor,this.clock,

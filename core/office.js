@@ -238,6 +238,20 @@ function drawOffice(ctx, frame, slots, angle, layout, guests) {
       ball(x,.2,y-.12,.105,i%3===0?'#ffbb4d':'#fffac9');
     }
   }
+  if(cam&&cam.crystals){
+    for(let i=0;i<2;i++){
+      const z=2.5+i*1.36,y=4.83-i*.65;
+      block(.46,z,y+.42,.035,.035,5.98-y-.42,'#9F6133');
+      const tip=[.62,z,y+.52],base=[.62,z,y-.53],mid=[.93,z,y+.07];
+      const l=[.62,z-.4,y+.07],r=[.62,z+.4,y+.07];
+      face([tip,l,mid],i?'#FFCEFC':'#B5FEFF');
+      face([tip,mid,r],i?'#FA8AD9':'#46EDF6');
+      face([base,l,mid],i?'#9655C6':'#397BCD');
+      face([base,mid,r],i?'#DA5FB4':'#28AEC8');
+      ball(.62,z,y+.55,.105,'#F8AC45');
+      ball(.86,z-.1,y+.19,.072,white);
+    }
+  }
   // Layered rug and paw print.
   oval(5,4.86,.02,3.25,2.72,shadow);
   oval(5,4.8,.06,3.23,2.7,floor.fabric);

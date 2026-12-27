@@ -74,7 +74,7 @@ for (const [w, h, top, bottom] of [[320, 568, 20, 0], [375, 667, 20, 0], [390, 8
     for (let index = 0; index < page.pageCount; index += 1) {
       assert.strictEqual(page.page, index);
       assert.strictEqual(page.starTarget.id, [1, 51, 71][chapter - 1]);
-      const rects = [page.backRect, ...page.chapterTabs, ...page.nodes, ...page.pageButtons,
+      const rects = [page.backRect, page.mirrorBtn, ...page.chapterTabs, ...page.nodes, ...page.pageButtons,
         page.starHuntBtn, page.chestBtn].filter(Boolean);
       rects.forEach((r, i) => {
         assert(r.y >= top && r.y + r.h <= h - bottom && r.x >= 0 && r.x + r.w <= w);
