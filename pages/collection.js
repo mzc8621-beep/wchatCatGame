@@ -75,7 +75,9 @@ class CollectionPage extends BasePage {
 
   go(route, cat) {
     playSfx('click');
-    this.app.navigateTo(route, { replace: true, query: { cat } });
+    const query = { cat };
+    if (route === 'book' && this.query.album) query.album = this.query.album;
+    this.app.navigateTo(route, { replace: true, query });
   }
 
   text(ctx, value, x, y, size, color, align = 'center', bold = true) {

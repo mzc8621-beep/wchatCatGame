@@ -1,6 +1,10 @@
 const assert = require('assert');
 const Book = require('../pages/book');
 const Wall = require('../pages/achievements');
+const staff = require('../data/staff');
+const Cafe = require('../pages/cafe');
+const Story = require('../pages/story');
+const LevelSelect = require('../pages/level-select');
 const { outfitOf } = require('../core/outfits');
 
 const storage = {};
@@ -14,6 +18,7 @@ const labels = [];
 const ctx = new Proxy({
   createLinearGradient: () => ({ addColorStop() {} }),
   fillText: (str, x, y) => {
+    if (page instanceof Book && !page.selected && y >= page.layout.nav + page.layout.space) return;
     labels.push(str);
     assert(y >= app.systemInfo.safeArea.top && y < app.systemInfo.safeArea.bottom);
   },
@@ -21,7 +26,7 @@ const ctx = new Proxy({
 let page;
 const app = {
   render() { labels.length = 0; page.render(ctx); },
-  navigateTo(route, { query }) { this.route = route; this.cat = query.cat; },
+  navigateTo(route, { query }) { this.route = route; this.query = query; this.cat = query.cat; },
 };
 
 function event(index) {
@@ -29,6 +34,11 @@ function event(index) {
   return { changedTouches: [{ clientX: x + w / 2, clientY: y + h / 2 }] };
 }
 function tap(index) {
+  if (typeof index === 'string') {
+    const name = index;
+    index = page.touchables.findIndex(t => t.name === name);
+    assert(index >= 0, 'missing action ' + name);
+  }
   const e = event(index);
   page.onTouchStart(e);
   page.onTouchEnd(e);
@@ -50,33 +60,116 @@ async function run() {
     page = new Book(app);
     await page.onLoad();
     bounds();
+    assert(!page.selected && page.count === 0);
+    tap('filter-1');
+    assert(labels.includes('还没收集到员工卡'));
+    tap('all');
+    tap('milk');
+    bounds();
     assert(labels.includes('档案未解锁'));
-    tap(-3);
-    assert(labels.includes('首次出现在主线第 11 关'));
-    tap(1);
+    assert(labels.includes('也可通关主线第 11 关收集'));
+    tap('levels');
     assert.strictEqual(app.route, 'levels');
+    assert.strictEqual(app.query.focusLevel, 11);
+    new LevelSelect(app, app.query).goBack();
+    assert.strictEqual(app.route, 'book');
+    assert.strictEqual(app.cat, 'milk');
+    tap(0);
+    const swipe = y => ({ changedTouches: [{ clientX: 45, clientY: y }] });
+    const first = page.gridTop + 55;
+    page.onTouchStart(swipe(first));
+    page.onTouchMove(swipe(first - 15));
+    page.onTouchEnd(swipe(first - 15));
+    assert.strictEqual(page.scroll, 15);
+    assert(!page.selected);
+    const seen = new Set();
+    for (;;) {
+      bounds();
+      for (const person of page.items) {
+        if (!page.touchables.some(t => t.name === person.id)) continue;
+        const scroll = page.scroll;
+        tap(person.id);
+        assert.strictEqual(page.selected, person.id);
+        assert(labels.includes(person.name));
+        bounds();
+        if (person.id === 'mint') {
+          assert(labels.includes('特邀卡'));
+          assert(!page.touchables.some(t => t.name === 'story'));
+        } else {
+          assert(!page.touchables.some(t => t.name === 'glasses'));
+          tap('story');
+          assert.strictEqual(app.cat, person.id);
+          assert.strictEqual(app.route, 'story');
+        }
+        seen.add(person.id);
+        tap(0);
+        assert.strictEqual(page.scroll, scroll);
+      }
+      if (page.scroll === page.limit) break;
+      page.onTouchStart(swipe(bottom - 20));
+      page.onTouchMove(swipe(bottom - 190));
+      page.onTouchEnd(swipe(bottom - 190));
+    }
+    assert.strictEqual(seen.size, staff.length + 1);
+    tap('filter-2');
+    tap('orange');
+    tap('story');
+    const story = new Story(app, app.query);
     storage.cat_game_codex = { orange: true, black: true, tiger: true, snow: true, milk: true };
+    storage.cat_game_storyPhotos = { 'orange/1': 4 };
     storage.cat_game_personalityMemory = { catchCount: { orange: 4 } };
     storage.cat_game_outfits = {};
-    page = new Book(app);
+    story.go('book', 'orange');
+    page = new Book(app, app.query);
     await page.onLoad();
-    tap(1);
+    assert.strictEqual(page.filter, 0);
+    assert(labels.includes('故事关  1/2'));
+    tap('portrait');
     assert(page.talk);
-    tap(4);
-    tap(3);
+    tap('badge');
+    tap('glasses');
     assert.deepStrictEqual(outfitOf('orange'), { glasses: true, chest: 'badge' });
-    for (let i = -5; i < 0; i++) {
-      tap(i);
+    tap(0);
+    tap('filter-1');
+    tap('orange');
+    for (let i = 0; i < 5; i++) {
       bounds();
+      assert.strictEqual(page.selected, staff[i].id);
       assert(labels.includes('战绩'));
+      if (i < 4) tap('next');
     }
-    tap(2);
+    tap('cafe');
     assert.strictEqual(app.route, 'cafe');
-    tap(-6);
-    assert.strictEqual(app.route, 'achievements');
     assert.strictEqual(app.cat, 'tiger');
+    new Cafe(app, app.query).back();
+    assert.strictEqual(app.route, 'book');
+    assert.strictEqual(app.cat, 'tiger');
+    tap(0);
+    tap('wall');
+    assert.strictEqual(app.route, 'achievements');
+    assert.strictEqual(app.cat, null);
+    const albumQuery = app.query;
+    storage.cat_game_codex = Object.fromEntries(staff.map(p => [p.id, true]));
+    page = new Book(app, { cat: 'unknown' });
+    await page.onLoad();
+    assert(!page.selected && page.count === 15);
+    tap('filter-2');
+    assert(labels.includes('员工卡已集齐！'));
+    tap('all');
+    tap('orange');
+    for (const person of staff) {
+      bounds();
+      assert(labels.includes(person.skill));
+      assert(labels.includes('战绩'));
+      tap('next');
+    }
+    assert.strictEqual(page.selected, 'mint');
+    tap('next');
+    assert.strictEqual(page.selected, 'orange');
+    tap('prev');
+    assert.strictEqual(page.selected, 'mint');
     storage.cat_game_achievements = { first_win: 1700000000000, daily_clear: 1750000000000 };
-    page = new Wall(app, { cat: app.cat });
+    page = new Wall(app, albumQuery);
     await page.onLoad();
     bounds();
     assert.strictEqual(page.selected.id, 'daily_clear');
@@ -91,7 +184,8 @@ async function run() {
     });
     tap(0);
     assert.strictEqual(app.route, 'book');
-    assert.strictEqual(app.cat, 'tiger');
+    assert.strictEqual(app.cat, null);
+    assert.strictEqual(app.query.album.filter, 1);
     storage.cat_game_achievements = {};
     page = new Wall(app);
     await page.onLoad();

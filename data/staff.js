@@ -1,4 +1,4 @@
-// Order is also the order of the five portraits on each album page.
+// Stable indices are shared by the album, story levels and saved photos.
 const staff = [
   ['orange','橘大福','orange','带薪睡觉，每三回合打盹','午睡保卫战','借我五分钟，别把闹钟交给主管。','藏起闹钟','拨快五分','睡醒了？你的枕头我也捂热了。','今天居然赶上了日落！'],
   ['black','黑闪','flash','每四回合连走两格','末班车','最后一班车就在楼下。','陪你跑','叫辆车','等等我，这次一起冲线！','车窗里，整座城都在倒退。'],

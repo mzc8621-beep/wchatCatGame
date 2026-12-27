@@ -43,7 +43,8 @@ class LevelSelectPage extends BasePage {
 
   onLoad() {
     this.progress = readProgress();
-    const current = this.query.chapter === 3 ? (TRIALS.includes(this.query.trialId) ? this.query.trialId : 71) : currentLevelId(this.progress);
+    const focus = this.query.fromBook && LEVELS.find(l => l.id === this.query.focusLevel);
+    const current = focus ? focus.id : this.query.chapter === 3 ? (TRIALS.includes(this.query.trialId) ? this.query.trialId : 71) : currentLevelId(this.progress);
     this.chapter = chapterOf(current).id;
     this.pageCount = Math.max(1, Math.ceil(this.chapterLevels().length / PAGE_SIZE));
     const localIndex = current - chapterOf(current).first;
@@ -301,7 +302,8 @@ class LevelSelectPage extends BasePage {
   goBack() {
     if (this.busy || !this.alive) return;
     this.busy = true;
-    this.app.navigateTo('home', { replace: true });
+    if (this.query.fromBook) this.app.navigateTo('book', { replace: true, query: this.query });
+    else this.app.navigateTo('home', { replace: true });
   }
 
   openLevel(level) {

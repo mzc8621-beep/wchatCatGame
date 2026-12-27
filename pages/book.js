@@ -1,5 +1,6 @@
-const { CollectionPage, box, gradient } = require('./collection');
-const LEVELS = require('../data/levels');
+const { box, gradient } = require('./collection');
+const { Album, mint, firstLevel } = require('./album');
+const { photos } = require('../core/stories');
 const CAT_ROSTER = require('../data/cats');
 const { readCodex } = require('../core/progress');
 const { KIT_ASSET_PATHS } = require('../data/kit-assets');
@@ -9,32 +10,33 @@ const CAT_PROFILES = require('../data/cat-profiles');
 const { readMemory } = require('../core/memory');
 const {
   ACC,
-  outfitOf,
+  readOutfits,
   unlockedAccessories,
   toggleGlasses,
   setChest,
 } = require('../core/outfits');
 
-const staff = require('../data/staff');
-const ORDER = staff.map(p=>p.id);
-const PORTRAIT = {}, SKILL = {};
-staff.forEach(p=>{ PORTRAIT[p.id]=p.image; SKILL[p.id]=p.skill; });
-const { readCafe } = require('../core/cafe');
+const { STEPS } = require('../data/cafe');
+const { readCafe, friendship, cardsFor } = require('../core/cafe');
 
-class BookPage extends CollectionPage {
+class BookPage extends Album {
   onLoad() {
     this.codex = readCodex();
     this.memory = readMemory();
-    this.bonds = readCafe().bonds;
-    this.selected = ORDER.includes(this.query.cat) ? this.query.cat : ORDER.find(type => this.codex[type]) || 'orange';
+    this.cafe = readCafe();
+    this.bonds = this.cafe.bonds;
+    this.photos = photos();
+    this.outfits = readOutfits();
+    this.initAlbum();
     ensurePacks(['audio']).catch(() => {});
-    return this.loadArt('kit', KIT_ASSET_PATHS, ['studio', ...Object.values(PORTRAIT), 'acc_glasses', 'acc_badge', 'acc_tie']);
+    return this.loadArt('kit', KIT_ASSET_PATHS, ['studio', ...this.items.map(p => p.image), 'acc_glasses', 'acc_badge', 'acc_tie']);
   }
 
-  drawOutfit(ctx, px, py, pw) {
-    const spec = ACC[this.selected];
+  drawOutfit(ctx, px, py, pw, id = this.selected) {
+    const spec = ACC[id];
     if (!spec) return;
-    const outfit = outfitOf(this.selected);
+    const outfit = this.outfits[id];
+    if (!outfit) return;
     const k = pw / 528;
     if (outfit.glasses && this.images.acc_glasses) {
       const [cx, cy, width, angle] = spec.glasses;
@@ -56,12 +58,13 @@ class BookPage extends CollectionPage {
     }
   }
 
-  scene(ctx, height, unlocked) {
+  scene(ctx, height, person, unlocked) {
     const { left, width, nav, w } = this.layout;
     const mid = w / 2;
     const cat = CAT_ROSTER[this.selected];
+    const guest = this.selected === mint.id;
     const img = this.images.studio;
-    const portrait = this.images[PORTRAIT[this.selected]];
+    const portrait = this.images[person.image];
     ctx.save();
     box(ctx, left, nav, width, height + 20, 22, '#C0EAE2');
     ctx.clip();
@@ -71,23 +74,24 @@ class BookPage extends CollectionPage {
       const sh = height / scale;
       ctx.drawImage(img, (img.width - sw) / 2, (img.height - sh) * .76, sw, sh, left, nav, width, height);
     }
-    const size = Math.min(height - 40, width * .7);
+    const size = Math.min(height - 53, width * .73);
     const px = mid - size / 2;
     const py = nav + height - size - 21;
-    const line = unlocked ? this.talk || cat.catchphrases.idle[0] : '？';
+    const lines = guest ? ['今天想喝点什么？', '老位置给你留着呢。', '来试试薄荷鲜奶吧！'] :
+      cat.catchphrases.idle.concat(cat.catchphrases.blocked);
+    const line = unlocked ? this.talk || lines[0] : '等你来收集我的员工卡！';
     const bubble = Math.max(60, line.length * 14 + 25);
     box(ctx, mid - bubble / 2, nav + 6, bubble, 25, 13, '#FFFFFA');
     this.text(ctx, line, mid, nav + 18, 13, '#604332');
     box(ctx, mid - size * .31, py + size * .86, size * .62, size * .075, 12, 'rgba(103,50,15,.17)');
     if (portrait) {
-      ctx.globalAlpha = unlocked ? 1 : .35;
       ctx.drawImage(portrait, px, py, size, size);
       if (unlocked) this.drawOutfit(ctx, px, py, size);
     }
     ctx.restore();
-    if (unlocked) this.addTouchable({ x: px, y: py, w: size, h: size, onTap: () => {
-      playCatSfx(staff[ORDER.indexOf(this.selected)].voice);
-      const lines = cat.catchphrases.idle.concat(cat.catchphrases.blocked);
+    if (unlocked) this.addTouchable({ name: 'portrait', x: px, y: py, w: size, h: size, onTap: () => {
+      if (guest) playSfx('click');
+      else playCatSfx(person.voice);
       this.talk = lines[(lines.indexOf(line) + 1) % lines.length];
     } });
   }
@@ -95,7 +99,7 @@ class BookPage extends CollectionPage {
   wardrobe(ctx, y, caught) {
     const { left, width, small } = this.layout;
     const available = unlockedAccessories(this.selected, caught);
-    const outfit = outfitOf(this.selected);
+    const outfit = this.outfits[this.selected] || {};
     const step = (width - 16) / 3;
     const labels = ['眼镜', '工牌', '领带'];
     const hints = ['', '工牌·抓3次', '领带·首章宝箱'];
@@ -106,100 +110,111 @@ class BookPage extends CollectionPage {
       const label = open ? (on ? '摘' : '戴') + labels[i] : hints[i];
       box(ctx, x, y + 3, step - 6, 38, 13, !open ? '#EDECEA' : on ? '#FFC964' : '#C8F3E6');
       this.text(ctx, label, x + (step - 6) / 2, y + 21, small || !open ? 12 : 14, !open ? '#696364' : on ? '#663510' : '#105C50');
-      if (open) this.addTouchable({ x, y, w: step - 6, h: 44, onTap: () => {
+      if (open) this.addTouchable({ name: kind, x, y, w: step - 6, h: 44, onTap: () => {
         playSfx('dress_up');
         if (i) setChest(this.selected, kind);
         else toggleGlasses(this.selected);
+        this.outfits = readOutfits();
       } });
     });
   }
 
-  profile(ctx, y, height, unlocked) {
+  profile(ctx, y, height, person, unlocked) {
     const { w, left, width, small } = this.layout;
-    const type = this.selected;
-    const cat = CAT_ROSTER[type];
+    const type = person.id, guest = person === mint;
     const profile = CAT_PROFILES[type];
-    const x = left + 16;
+    const x = left + 15;
     const right = left + width - 14;
+    const heading = small ? 60 : 74;
     box(ctx, left, y, width, height, 22, '#FFFDF7');
+    this.text(ctx, person.name, x, y + heading * .35, small ? 20 : 24, '#153E44', 'left');
+    this.text(ctx, guest ? '特邀卡' : '#' + profile.code, x + person.name.length * (small ? 20 : 24) + 9,
+      y + heading * .36, 13, '#53746F', 'left');
+    this.text(ctx, guest ? '茶水间店长' : profile.job, x, y + heading * .75, 14, '#466863', 'left');
+    const points = this.bonds[type] || 0;
+    const friend = friendship(points);
+    const chip = y + heading / 2 - 21;
+    box(ctx, right - 103, chip, 103, 42, 15, unlocked ? '#D0F2E6' : '#F5E8D3');
+    if (unlocked) {
+      this.text(ctx, 'Lv.' + friend.level + ' ' + friend.title, right - 51, chip + 13, 13, '#105A4C');
+      this.text(ctx, '亲密度 ' + points + (friend.next ? ' / ' + friend.next : ' · 满级'), right - 51, chip + 30, 12, '#165B51');
+      this.addTouchable({ name: 'bond', x: right - 103, y: chip - 1, w: 103, h: 44, onTap: () => this.visit('cafe') });
+    } else this.text(ctx, '档案未解锁', right - 51, chip + 21, 14, '#74441D');
+
     if (!unlocked) {
-      this.text(ctx, '档案未解锁', w / 2, y + height * .23, 22, '#173F44');
-      this.text(ctx, '抓住' + cat.name + '，收集这份员工档案', w / 2, y + height * .40, 15, '#496668');
-      const first = LEVELS.find(level => level.cats.some(c => c.type === type));
-      if (first) this.text(ctx, '首次出现在主线第 ' + first.id + ' 关', w / 2, y + height * .56, 14, '#1E7969');
-      const by = y + height * .79 - 22;
-      box(ctx, w / 2 - 78, by, 156, 44, 19, '#FFD275');
-      this.text(ctx, first?'去闯关 ›':'去故事关 ›', w / 2, by + 22, 17, '#683712');
-      this.addTouchable({ x: w / 2 - 78, y: by, w: 156, h: 44, onTap: () => first?this.go('levels'):this.go('story',type) });
+      const row = (height - heading) / 5;
+      box(ctx, x - 4, y + heading, width - 22, row, 10, '#DBF6E9');
+      this.text(ctx, '技能  ' + person.skill, w / 2, y + heading + row / 2, 14, '#155B50');
+      this.text(ctx, '收集方式', w / 2, y + heading + row * 1.8, 17, '#583721');
+      this.text(ctx, '通关故事《' + person.title + '》任一结局', w / 2, y + heading + row * 2.85, 15, '#543A2F');
+      const first = firstLevel[type];
+      this.text(ctx, first ? '也可通关主线第 ' + first + ' 关收集' : '通关后还能把纪念照摆上书桌',
+        w / 2, y + heading + row * 3.9, 14, '#245F59');
+      return;
+    }
+    if (guest) {
+      const row = (height - heading) / 5;
+      this.text(ctx, '招牌饮品   ' + mint.drink, x, y + heading + row * .5, 15, '#1D6857', 'left');
+      this.text(ctx, '薄荷的来信   ' + cardsFor(this.cafe, type) + ' / 3', x, y + heading + row * 1.45, 16, '#543A2F', 'left');
+      mint.cards.forEach(([title], i) => {
+        const cy = y + heading + row * (2.4 + i);
+        this.text(ctx, title, x, cy, 14, '#304F4B', 'left');
+        const threshold = STEPS[i];
+        this.text(ctx, points >= threshold ? '已收到' : '亲密度 ' + threshold + ' 解锁', right, cy, 13, '#27665F', 'right');
+      });
       return;
     }
     const caught = this.memory.catchCount[type] || 0;
     const escaped = this.memory.escapeCount[type] || 0;
-    const heading = small ? 56 : 72;
-    this.text(ctx, cat.name, x, y + heading * .35, small ? 20 : 25, '#153E44', 'left');
-    this.text(ctx, '#' + profile.code, x + cat.name.length * (small ? 20 : 25) + 9, y + heading * .36, 13, '#63807B', 'left');
-    const role = profile.job.includes(cat.title) ? profile.job : profile.job + ' · ' + cat.title;
-    this.text(ctx, role, x, y + heading * .75, width < 330 ? 12 : 14, '#48706C', 'left');
-    box(ctx, right - 103, y + heading / 2 - 21, 103, 42, 16, gradient(ctx, y + heading / 2 - 21, 42, '#FFDF83', '#FFB954'));
-    this.text(ctx, '茶水间 ›', right - 51, y + heading / 2 - 8, 14, '#643609');
-    this.text(ctx, 'Lv.' + require('../core/cafe').friendship(this.bonds[type] || 0).level + ' · 亲密 ' + (this.bonds[type] || 0), right - 51, y + heading / 2 + 9, 11, '#71390C');
-    this.addTouchable({ x: right - 103, y: y + heading / 2 - 22, w: 103, h: 44, onTap: () => this.go('cafe', type) });
     const rows = [
-      ['技能', SKILL[type]], ['性格', cat.personalityTags.join(' · ')],
+      ['技能', person.skill], ['性格', profile.traits || CAT_ROSTER[type].personalityTags.join(' · ')],
       ['梦想', profile.dream], ['秘密', profile.hidden], ['战绩', '抓住 ' + caught + ' 次     逃走 ' + escaped + ' 次'],
     ];
-    const row = (height - heading - 53) / rows.length;
-    box(ctx, x - 5, y + heading, width - 22, row, 9, '#D7F5E8');
+    const row = (height - heading - 54) / rows.length;
+    box(ctx, x - 4, y + heading, width - 22, row, 9, '#D7F5E8');
     rows.forEach(([key, value], i) => {
       const cy = y + heading + row * (i + .5);
-      this.text(ctx, key, x + 4, cy, small ? 12 : 13, '#187566', 'left');
-      this.text(ctx, value, x + 49, cy, small ? 12 : 14, '#25464C', 'left', !i);
+      this.text(ctx, key, x + 4, cy, 13, '#14675A', 'left');
+      this.text(ctx, value, x + 46, cy, small || width < 330 ? 13 : 14, '#25464C', 'left', !i);
     });
     this.wardrobe(ctx, y + height - 50, caught);
   }
 
   render(ctx) {
-    const { left, width, nav, space, small } = this.layout;
-    this.header(ctx, '猫咪员工图鉴', () => this.go('home'), '#103E49', '#17746B');
-    const size = Math.min((width - 24) / 5, space * .105);
-    const bottom = nav + space - size;
-    const height = Math.min(small ? 242 : 300, space * .44);
-    const photo = bottom - 48 - height - nav;
-    const unlocked = !!this.codex[this.selected];
-    this.scene(ctx, photo + 20, unlocked);
-    this.profile(ctx, nav + photo, height, unlocked);
-    const count = ORDER.filter(t => this.codex[t]).length;
-    this.text(ctx, '图鉴 '+count+'/15 ›',left+43,bottom-24,13,'#D9FFF5');
-    const group=Math.floor(ORDER.indexOf(this.selected)/5);
-    this.addTouchable({x:left,y:bottom-46,w:88,h:44,onTap:()=>{
-      this.selected=ORDER[(group+1)%3*5]; this.talk='';
-    }});
-    box(ctx,left+91,bottom-41,width-196,33,16,'#BCFFDF');
-    this.text(ctx,'故事关 ›',left+91+(width-196)/2,bottom-25,14,'#175444');
-    this.addTouchable({x:left+91,y:bottom-46,w:width-196,h:44,onTap:()=>this.go('story',this.selected)});
-    box(ctx, left + width - 102, bottom - 41, 102, 33, 17, '#FFDA84');
-    this.text(ctx, '成就墙 ›', left + width - 51, bottom - 25, 15, '#693710');
-    this.addTouchable({ x: left + width - 102, y: bottom - 46, w: 102, h: 44, onTap: () => this.go('achievements', this.selected) });
-    ORDER.slice(group*5,group*5+5).forEach((type, i) => {
-      const x = left + i * (width - size) / 4;
-      const active = this.selected === type;
-      const image = this.images[PORTRAIT[type]];
-      box(ctx, x, bottom, size, size, 15, active ? '#FFB444' : '#438980');
-      box(ctx, x + 3, bottom + 3, size - 6, size - 6, 12, active ? '#FFF3CE' : '#D9F3E9');
-      ctx.save();
-      if (!this.codex[type]) ctx.globalAlpha = .37;
-      if (image) ctx.drawImage(image, x + 3, bottom + 3, size - 6, size - 6);
-      else this.text(ctx, CAT_ROSTER[type].name, x + size / 2, bottom + size / 2, 12, '#203D41');
-      ctx.restore();
-      if (!this.codex[type]) {
-        box(ctx, x + size - 18, bottom + size - 18, 18, 18, 9, '#28515E');
-        this.text(ctx, '?', x + size - 9, bottom + size - 10, 13, '#FFFFFF');
-      }
-      this.addTouchable({ x, y: bottom, w: size, h: size, onTap: () => {
-        this.selected = type;
-        this.talk = '';
-        playSfx('click');
-      } });
+    if (!this.selected) return this.album(ctx);
+    const { w, left, width, nav, space, small } = this.layout;
+    const index = this.items.findIndex(p => p.id === this.selected);
+    const person = this.items[index];
+    const guest = person === mint;
+    const unlocked = guest || !!this.codex[person.id];
+    this.header(ctx, '猫咪档案', () => this.leaveDetail(), '#103E49', '#17746B');
+    const height = Math.min(small ? 260 : 333, space * .51);
+    const photo = space - 58 - height;
+    this.scene(ctx, photo + 20, person, unlocked);
+    const cy = nav + photo / 2 + 9;
+    for (const dir of [-1, 1]) {
+      const cx = w / 2 + dir * (width / 2 - 26);
+      box(ctx, cx - 18, cy - 18, 36, 36, 18, 'rgba(48,37,26,.69)');
+      this.text(ctx, dir < 0 ? '‹' : '›', cx, cy - 2, 26, '#FFFDF4');
+      this.addTouchable({ name: dir < 0 ? 'prev' : 'next', x: cx - 22, y: cy - 22, w: 44, h: 44,
+        onTap: () => this.openDetail(this.items[(index + dir + this.items.length) % this.items.length].id, true) });
+    }
+    this.profile(ctx, nav + photo, height, person, unlocked);
+    const buttons = [];
+    if (!guest) {
+      const done = [0, 1].filter(i => this.photos[person.id + '/' + i]).length;
+      buttons.push(['story', unlocked ? '故事关  ' + done + '/2' : '去故事关解锁 ›']);
+    }
+    if (unlocked) buttons.push(['cafe', '去茶水间 ›']);
+    else if (firstLevel[person.id]) buttons.unshift(['levels', '主线选关 ›']);
+    const bw = (width - 10 * (buttons.length - 1)) / buttons.length;
+    const y = nav + space - 46;
+    buttons.forEach(([route, label], i) => {
+      const x = left + i * (bw + 10), primary = i === buttons.length - 1;
+      box(ctx, x, y + 3, bw, 43, 19, primary ? '#AA5619' : '#0E5342');
+      box(ctx, x, y, bw, 43, 19, primary ? gradient(ctx, y, 43, '#FFE18C', '#FFB54D') : '#D4FAE6');
+      this.text(ctx, label, x + bw / 2, y + 21, 16, primary ? '#65320B' : '#134F45');
+      this.addTouchable({ name: route, x, y, w: bw, h: 46, onTap: () => this.visit(route) });
     });
   }
 }

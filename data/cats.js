@@ -368,6 +368,6 @@ for (const p of require('./staff').slice(5)) {
   const base=CAT_ROSTER[p.voice];
   CAT_ROSTER[p.id]={ ...base,id:p.id,name:p.name,title:p.title,
     personalityTags:[p.answers[0],p.answers[1],p.drink],
-    catchphrases:{ ...base.catchphrases, idle:[p.line,...p.ends,...base.catchphrases.idle] } };
+    catchphrases:{ ...base.catchphrases, idle:[p.line,...base.catchphrases.idle] } };
 }
 module.exports = CAT_ROSTER;
