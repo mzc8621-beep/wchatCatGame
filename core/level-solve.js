@@ -74,11 +74,6 @@ function fishCells(engine, full) {
   ))).slice(0, full ? 16 : 8);
 }
 
-function coffeeCell(engine) {
-  if (engine.coffeeCount <= 0) return null;
-  return rankedCells(engine)[0] || legalCells(engine)[0] || null;
-}
-
 function applyAction(engine, action) {
   if (action.tool === 'fish') return engine.placeFish(action.row, action.col);
   if (action.tool === 'coffee') return engine.placeCoffee(action.row, action.col);
@@ -94,8 +89,9 @@ function actionsOf(engine, options = {}) {
     boxes.forEach(([row, col]) => list.push({ tool: 'box', row, col }));
   }
   fishCells(engine, !!options.fullCells).forEach(([row, col]) => list.push({ tool: 'fish', row, col }));
-  const coffee = coffeeCell(engine);
-  if (coffee) list.push({ tool: 'coffee', row: coffee[0], col: coffee[1] });
+  if (engine.coffeeCount > 0 && engine.obstaclesLeft > 0 && !engine.coffeeSkip) {
+    boxes.forEach(([row, col]) => list.push({ tool: 'coffee', row, col }));
+  }
   if (engine.steelCount > 0) {
     ranked.slice(0, 6).forEach(([row, col]) => list.push({ tool: 'steel', row, col }));
   }

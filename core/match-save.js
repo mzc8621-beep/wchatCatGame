@@ -72,11 +72,11 @@ function restoreTurns(engine, turns) {
   if (!Array.isArray(turns) || !turns.length || turns.length > engine.turn) return false;
   const valid = turns.every((entry, i) => entry && snapshotOk(entry.before)
     && entry.before.turn === engine.turn - turns.length + i
-    && ['box', 'fish', 'coffee', 'steel'].includes(entry.tool)
+    && ['box', 'fish', 'coffee', 'legacyCoffee', 'coffeeBox', 'steel'].includes(entry.tool)
     && Array.isArray(entry.place) && entry.place.length === 2
     && entry.place.every(Number.isInteger) && engine.inside(...entry.place));
   if (!valid) return false;
-  engine.history = turns.map(({ tool, place }) => ({ tool, place }));
+  engine.history = turns.map(({ tool, place }) => ({ tool: tool === 'coffee' ? 'legacyCoffee' : tool, place }));
   engine.undoStack = turns.map(entry => entry.before);
   return true;
 }

@@ -10,7 +10,7 @@ function reviewTurns(engine) {
 
 function applyTool(engine, tool, row, col) {
   if (tool === 'fish') return engine.placeFish(row, col);
-  if (tool === 'coffee') return engine.placeCoffee(row, col);
+  if (tool === 'coffee' || tool === 'coffeeBox') return engine.placeCoffee(row, col);
   if (tool === 'steel') return engine.placeSteel(row, col);
   return engine.placeObstacle(row, col);
 }
@@ -19,7 +19,8 @@ function applyTool(engine, tool, row, col) {
 function tryTurn(review, place = review.place) {
   const engine = new GameEngine(review.level, { simulate: true });
   engine.restore(review.before);
-  const result = applyTool(engine, review.tool, place[0], place[1]);
+  const result = review.tool === 'legacyCoffee' ? engine.replayLegacyCoffee(...place)
+    : applyTool(engine, review.tool, place[0], place[1]);
   if (!result.ok) return result;
   const escaped = engine.cats.find(cat => cat.escaped);
   const route = engine.events.filter(event =>

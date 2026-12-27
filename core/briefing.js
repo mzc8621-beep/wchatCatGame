@@ -37,7 +37,7 @@ const ITEMS = [
   {
     key: 'coffee',
     title: '咖啡来了',
-    text: '先点底部咖啡，再点空格。猫咪闻到后会停一回合。',
+    text: '点咖啡，再点空格放普通箱。猫咪停一次，咖啡不额外占步。',
     test: (level) => (level.items && level.items.coffee > 0) || (level.id >= 7 && !level.chapter),
   },
   {

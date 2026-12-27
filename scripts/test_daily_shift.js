@@ -31,8 +31,10 @@ for (const kind of ['pair', 'free', 'pause']) {
   assert.strictEqual(engine.playerBlocks.size, 0);
   assert.strictEqual(engine.activeTiles().length, 2);
   assert.strictEqual(engine.obstaclesLeft, 6);
-  assert(engine.placeCoffee(0, 1).ok);
-  assert.strictEqual(engine.activeTiles().length, 2);
+  const brewed = engine.placeCoffee(0, 1);
+  assert.strictEqual(brewed.ok, kind !== 'pause');
+  assert.strictEqual(engine.activeTiles().length, kind === 'pause' ? 2 : kind === 'pair' ? 0 : 1);
+  assert.strictEqual(engine.cats[0].col, 0);
 }
 const occupied = sample('pair');
 occupied.cats[0].row = 4;

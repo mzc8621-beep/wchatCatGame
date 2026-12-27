@@ -671,7 +671,8 @@ class GamePage extends BasePage {
       wait = 180;
     } else if (event.kind === 'coffee' && vis) {
       vis.pose = 'idle';
-      wait = 90;
+      if (this.displayCoffee) vis.brewUntil = now + 650;
+      wait = this.displayCoffee ? 300 : 90;
     } else if (event.kind === 'trapped' && vis) {
       vis.pose = 'blocked';
       playCatSfx(cat.type);
@@ -877,7 +878,7 @@ class GamePage extends BasePage {
       this.buzz();
       this.lastActionAt = Date.now();
       this.idleSpoken = false;
-      if (step && step.require === 'place' && this.selectedTool === 'box') this.advanceTutorialStep();
+      if (step && step.require === 'place' && ['box','coffee'].includes(this.selectedTool)) this.advanceTutorialStep();
       if (step && step.require === 'placeFish' && this.selectedTool === 'fish') this.advanceTutorialStep();
       if (result.bonus) this.engine.playerBlocks.forEach(id => beforeBlocks.add(id));
       this.displayBlocks = beforeBlocks;
@@ -889,7 +890,7 @@ class GamePage extends BasePage {
       if (this.selectedTool === 'coffee') this.displayCoffee = { row, col };
       this.playEvents(result.events || this.engine.events);
       if (this.selectedTool === 'fish' && this.engine.fishCount <= 0) this.selectedTool = 'box';
-      if (this.selectedTool === 'coffee' && this.engine.coffeeCount <= 0) this.selectedTool = 'box';
+      if (this.selectedTool === 'coffee') this.selectedTool = 'box';
       if (this.selectedTool === 'steel' && this.engine.steelCount <= 0) this.selectedTool = 'box';
       this.persistMatch();
     }
@@ -1055,7 +1056,7 @@ class GamePage extends BasePage {
     this.forecast = null;
     if (!cell) return;
     const engine = this.engine;
-    const tool = this.selectedTool;
+    const tool = this.selectedTool === 'coffee' ? 'box' : this.selectedTool;
     const { row, col } = cell;
     const check = engine.canPlaceOn(row, col);
     let reason = check.reason;
@@ -1063,6 +1064,8 @@ class GamePage extends BasePage {
     if (check.ok) {
       if ((tool === 'box' || tool === 'steel') && engine.plateBlocked(row,col)) reason = '闸口有猫，暂时不能落闸';
       if (tool === 'box' && !engine.obstaclesLeft) reason = '纸箱用完了';
+      if (this.selectedTool === 'coffee' && this.level.shift && this.level.shift.kind === 'pause' &&
+          engine.activeTiles().some(t => t.row === row && t.col === col)) reason = '本步已有暂停，换普通纸箱即可';
       if (tool === 'fish' && engine.fish && !engine.fish.eaten) reason = '场上已经有小鱼干了';
       if (tool !== 'box' && !engine[tool + 'Count']) reason = '该道具已用完';
       if (!reason && tool === 'box' && this.level.shift && this.level.shift.kind === 'pair') {
@@ -1072,7 +1075,7 @@ class GamePage extends BasePage {
         }
       }
     }
-    const label = { box: '纸箱', steel: '加固箱', fish: '小鱼干', coffee: '咖啡' }[tool];
+    const label = this.selectedTool === 'coffee' ? '咖啡纸箱' : { box: '纸箱', steel: '加固箱', fish: '小鱼干', coffee: '咖啡' }[tool];
     this.forecast = {
       valid: !reason, linked,
       text: reason || (linked ? '联动放两箱，滑出棋盘取消' : '松手放' + label + '，滑出棋盘取消'),
@@ -1229,10 +1232,16 @@ class GamePage extends BasePage {
       this.app.render();
       return;
     }
+    if (id === 'coffee' && this.selectedTool === 'coffee') id = 'box';
+    if (id === 'coffee' && (!this.engine.obstaclesLeft || this.engine.coffeeSkip)) {
+      this.notice = !this.engine.obstaclesLeft ? '咖啡需要搭配普通纸箱' : '本步已有暂停，留着咖啡吧';
+      this.app.render();
+      return;
+    }
     this.selectedTool = id;
     this.notice = id === 'fish'
       ? '点空格放下小鱼干'
-      : (id === 'coffee' ? '点空格用咖啡，本步猫不动，计 1 步' : (id === 'steel' ? '点空格放下加固纸箱，虎哥撞不碎' : ''));
+      : (id === 'coffee' ? '点空格放纸箱，猫休息一次 · 再点取消' : (id === 'steel' ? '点空格放下加固纸箱，虎哥撞不碎' : ''));
     const step = currentStep(this.tutorial);
     if (step && step.require === 'selectFish' && id === 'fish') this.advanceTutorialStep();
     playSfx('click');
@@ -1650,7 +1659,7 @@ class GamePage extends BasePage {
       return { text: '看完说明后点击继续', icon: this.briefingBadge() };
     }
     if (this.selectedTool === 'fish') return { text: '点空格放下小鱼干', icon: this.images.fish_tool };
-    if (this.selectedTool === 'coffee') return { text: '点空格用咖啡，本步猫不动，计 1 步', icon: this.images.coffee_tool };
+    if (this.selectedTool === 'coffee') return { text: '点空格放纸箱，猫休息一次 · 再点取消', icon: this.images.coffee_tool };
     if (this.selectedTool === 'steel') return { text: '点空格放下加固纸箱，虎哥撞不碎', icon: this.images.steel_tool };
     const skillHint = this.skillHintText();
     if (skillHint) {
@@ -2109,7 +2118,7 @@ class GamePage extends BasePage {
     if (this.displayCoffee) {
       const cx = boardX + this.displayCoffee.col * cell + cell / 2;
       const cy = boardY + this.displayCoffee.row * cell + cell / 2;
-      this.drawCentered(ctx, this.images.coffee_board, cx, cy, cell * 0.82);
+      this.drawCentered(ctx, this.images.coffee_board, cx+cell*.23, cy-cell*.24, cell * 0.48);
     }
 
     if (this.hintCell && Date.now() < this.hintUntil) {
@@ -2148,6 +2157,9 @@ class GamePage extends BasePage {
       const cx = boardX + vis.col * cell + cell / 2;
       const cy = boardY + vis.row * cell + cell / 2;
       this.drawCat(ctx, cx, cy, cell, cat, vis);
+      if (vis.brewUntil > Date.now() && this.images.coffee_tool) {
+        this.drawCentered(ctx, this.images.coffee_tool, cx - cell*.29, cy - cell*.36, cell*.42);
+      }
       const index = order.findIndex((item) => item.id === cat.id);
       if (index >= 0) {
         this.drawOrderBadge(ctx, cx + cell * 0.34, cy - cell * 0.36, cell, index + 1);
@@ -2176,6 +2188,12 @@ class GamePage extends BasePage {
         color: '#C45A2A',
       });
     } else if (this.selectedTool === 'fish' || this.selectedTool === 'coffee') {
+      if (this.selectedTool === 'coffee' && this.images.box) {
+        this.drawCentered(ctx, this.images.box, boardX + (col + .46)*cell, boardY + (row + .55)*cell, cell*.8);
+        this.drawCentered(ctx, this.images.coffee_tool, boardX + (col + .72)*cell, boardY + (row + .28)*cell, cell*.45);
+        ctx.restore();
+        return;
+      }
       const icon = this.images[this.selectedTool + '_tool'];
       if (icon) this.drawCentered(ctx, icon, boardX + (col + 0.5) * cell, boardY + (row + 0.5) * cell, cell * 0.7);
     } else if ((this.selectedTool === 'box' && this.images.box) || (this.selectedTool === 'steel' && (this.images.steel_box || this.images.box))) {

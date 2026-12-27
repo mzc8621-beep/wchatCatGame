@@ -397,7 +397,7 @@ class GameEngine {
   }
 
   commitAction(place, tool) {
-    const closes = (tool === 'box' || tool === 'steel') && this.plate === key(...place);
+    const closes = (tool === 'box' || tool === 'coffeeBox' || tool === 'steel') && this.plate === key(...place);
     if (closes) {
       // Latching shutters are permanent even if the tiger destroys the trigger box.
       this.spentTiles.add(this.plate);
@@ -427,13 +427,26 @@ class GameEngine {
     return shift ? shift.cells.filter(cell => !this.spentTiles.has(key(cell.row, cell.col))) : [];
   }
 
-  placeObstacle(row, col) {
+  placeObstacle(row, col, brew = false) {
     if (this.plateBlocked(row, col)) return { ok: false, reason: '猫咪在闸口，暂时不能落闸' };
     const check = this.canPlaceOn(row, col);
     if (!check.ok) return check;
     if (this.obstaclesLeft <= 0) return { ok: false, reason: '障碍物用完了' };
 
+    // Coffee and a normal box form one reversible action. Never spend on a free pause.
+    if (brew) {
+      if (this.coffeeCount <= 0) return { ok: false, reason: '咖啡用完了' };
+      if (this.coffeeSkip || (this.level.shift && this.level.shift.kind === 'pause' &&
+          this.activeTiles().some(t => t.row === row && t.col === col))) {
+        return { ok: false, reason: '本步已有暂停，换普通纸箱即可' };
+      }
+    }
     this.undoStack.push(this.capture());
+    if (brew) {
+      this.coffeeCount--;
+      this.itemsUsed++;
+      this.coffeeSkip = true;
+    }
     this.playerBlocks.add(key(row, col));
     this.obstaclesLeft -= 1;
     const tiles = this.activeTiles();
@@ -468,8 +481,9 @@ class GameEngine {
       this.obstaclesLeft++;
       bonus = '机关补给 · 返还一个纸箱';
     }
-    const result = this.commitAction([row, col], 'box');
+    const result = this.commitAction([row, col], brew ? 'coffeeBox' : 'box');
     if (bonus) result.bonus = bonus;
+    if (brew) result.bonus = result.bonus ? '咖啡暂停 · ' + result.bonus : '咖啡生效！猫咪本步休息';
     return result;
   }
 
@@ -487,6 +501,11 @@ class GameEngine {
   }
 
   placeCoffee(row, col) {
+    return this.placeObstacle(row, col, true);
+  }
+
+  // Pre-1.6 replay only. These turns did not put a box on the board.
+  replayLegacyCoffee(row, col) {
     const check = this.canPlaceOn(row, col);
     if (!check.ok) return check;
     if (this.coffeeCount <= 0) return { ok: false, reason: '咖啡用完了' };

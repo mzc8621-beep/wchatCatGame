@@ -290,7 +290,7 @@ class ResultPage extends BasePage {
     const b = this.board;
     const { level, before, tool } = this.review;
     const { place, route, status, message } = this.trial;
-    const tools = { box: '纸箱', steel: '加固箱', fish: '小鱼干', coffee: '咖啡' };
+    const tools = { box: '纸箱', steel: '加固箱', fish: '小鱼干', coffee: '咖啡', coffeeBox: '咖啡纸箱', legacyCoffee: '咖啡' };
     const icons = { box: 'box', steel: 'steel_box', fish: 'fish_tool', coffee: 'coffee_tool' };
     const c = b.cell;
     const color = status === 'lost' ? '#B63721' : '#076D58';
