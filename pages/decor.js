@@ -26,6 +26,7 @@ class DecorPage extends BasePage {
     this.stats = company.growth();
     this.index = Number.isInteger(this.query.room) && this.query.room >= 0 && this.query.room < this.stats.count ? this.query.room : 0;
     this.room = company.load(this.index);
+    this.crowned=require("../core/boss").progress().crowned;
     this.undo = [];
     this.visitor = new Visitor(this.room);
     this.still = readSettings().reducedMotion;
@@ -218,6 +219,7 @@ class DecorPage extends BasePage {
     const dark=life.darkRoom(slots,this.room);
     const cam=this.cam=camera(w,h,this.angle,themeY-17);
     cam.dark=dark;
+    cam.crowned=this.crowned;
     cam.grid=this.drag&&this.slot;
     cam.invalid=this.invalid;
     if(!this.drag)life.populate(cam,this.images,this.residents,this.catIndex,this.visitor,this.clock,

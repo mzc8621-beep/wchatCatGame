@@ -22,6 +22,7 @@ const {
 } = require('./audio');
 
 const routes = {
+  boss:require('../pages/boss'),
   season:require('../pages/season'),
   studio:require('../pages/studio'),
   arcade:require('../pages/arcade'),
@@ -228,7 +229,7 @@ class App {
     if (routeName === 'arcade' || routeName === 'endless' || routeName === 'home' || routeName === 'levels' || routeName === 'cafe' || routeName === 'book' || routeName === 'result' || routeName === 'rank' || routeName === 'achievements' || routeName === 'loading') {
       playBgm('home');
     }
-    if (routeName === 'game') playBgm(query.mode === 'daily' ? 'daily' : 'game');
+    if (routeName === 'game' || routeName === 'boss') playBgm(query.mode === 'daily' ? 'daily' : 'game');
     this.render();
     this.syncLoop();
   }

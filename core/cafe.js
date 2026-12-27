@@ -2,13 +2,14 @@ const Storage = require('./storage');
 const { readCodex } = require('./progress');
 const { readDecor } = require('./decor');
 const { addCoins } = require('./wallet');
-const { todayKey } = require('../data/daily');
+const moments = require('../data/moments');
+const { todayKey, dateFromKey } = require('../data/daily');
 const { PEOPLE, STEPS, EVENTS, INGREDIENTS } = require('../data/cafe');
 
 function readCafe(day = todayKey()) {
   const raw = Storage.get('cafe', {}) || {};
   return {
-    day, bonds: { ...raw.bonds },
+    day, memories: { ...raw.memories }, bonds: { ...raw.bonds },
     done: raw.day === day ? { ...raw.done } : {},
   };
 }
@@ -30,7 +31,7 @@ function service(day) {
   return EVENTS[seed % EVENTS.length];
 }
 
-function earn(id, source, points, coins, day) {
+function earn(id, source, points, coins, day, memory) {
   const state = readCafe(day);
   const key = source + '/' + id;
   if (!available(id) || state.done[key]) return { points: 0, coins: 0, cards: 0 };
@@ -39,7 +40,8 @@ function earn(id, source, points, coins, day) {
   state.bonds[id] = (state.bonds[id] || 0) + points;
   const cards = cardsFor(state, id) - before;
   coins += cards * 15;
-  Storage.set('cafe', state);
+  if (memory) state.memories[id]=memory;
+  if (!Storage.set('cafe', state)) return {points:0, coins:0, cards:0, failed:true};
   if (coins) addCoins(coins);
   return { points, coins, cards };
 }
@@ -85,4 +87,35 @@ function matchBond(types, mode, day = todayKey()) {
   return result;
 }
 
-module.exports = { readCafe, available, cardsFor, collectionSize, service, orderFor, serve, visit, matchBond };
+const thresholds=[0,1,2,4,6,9,12,16,21,27];
+function friendship(points){
+  const level=thresholds.filter(n=>points>=n).length;
+  return {level, next:thresholds[level], title:['初见','点头之交','同事','饭搭子','午休搭子','好朋友','知己','老搭档','家人','最佳拍档'][level-1]};
+}
+
+function moment(id,day=todayKey()){
+  const i=PEOPLE.findIndex(p=>p.id===id);
+  if(i<0||!available(id))return null;
+  const state=readCafe(day),last=state.memories[id];
+  const date=dateFromKey(day);
+  const seed=Date.UTC(date.getFullYear(),date.getMonth(),date.getDate())/86400000;
+  date.setDate(date.getDate()-1);
+  const yesterday=todayKey(date);
+  const index=(seed*5+i)%moments.length;
+  const scene=moments[index];
+  const previous=last&&last.day===yesterday&&moments[last.index];
+  const done=last&&last.day===day&&last.index===index&&scene[last.choice+2];
+  return {id,day,index,scene,reply:done?done[1]:'',
+    recall:previous&&previous[last.choice+2]?previous[last.choice+2][2]:''};
+}
+
+function answerMoment(event,choice,day=todayKey()){
+  if(!event||event.day!==day||![0,1].includes(choice))return null;
+  const previous=readCafe(day).memories[event.id];
+  if(previous&&previous.day>=day)return null;
+  const current=moment(event.id,day);
+  if(!current||current.index!==event.index||current.reply)return null;
+  return earn(event.id,'moment',1,0,day,{day,index:current.index,choice});
+}
+
+module.exports = { moment, answerMoment, friendship, readCafe, available, cardsFor, collectionSize, service, orderFor, serve, visit, matchBond };

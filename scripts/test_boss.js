@@ -1,0 +1,42 @@
+const assert=require('assert');
+const {GameEngine}=require('../core/game-engine');
+const {stages,record,progress}=require('../core/boss');
+const {solveLevel}=require('../core/level-solve');
+const Boss=require('../pages/boss');
+const data={};
+let fail=false;
+global.wx={getStorageSync:k=>data[k],setStorageSync:(k,v)=>{
+  if(fail)throw Error('disk full');
+  data[k]=JSON.parse(JSON.stringify(v));
+}};
+const play=i=>new GameEngine(stages[i],{simulate:true});
+const last=play(2);
+last.placeObstacle(4,5);
+last.placeObstacle(5,3);
+assert.equal(last.cats.length,2);
+assert(last.undo());
+assert.equal(last.cats.length,1);
+assert(last.placeObstacle(2,3).events.some(ev=>ev.kind==='blockedBackup'));
+assert.equal(last.cats.length,1);
+const page=new Boss({systemInfo:{windowWidth:320,windowHeight:568}});
+page.stats=progress();
+page.start(2);
+assert(!page.engine);
+for(const [i,s] of stages.entries()){
+  const solution=solveLevel(s);
+  assert.equal(solution.status,'won');
+  const game=play(i);
+  assert(!record(game));
+  for(const action of solution.path)assert(game.placeObstacle(action.row,action.col).ok);
+  assert.equal(game.status,'won');
+  fail=true;
+  assert(!record(game));
+  assert(!progress().crowned);
+  fail=false;
+  assert(record(game));
+  assert(record(game));
+  assert.equal(progress().scores[i],solution.moves);
+}
+assert(progress().crowned);
+assert.deepStrictEqual(Object.keys(data),['cat_game_kingScores']);
+console.log('King stages, summon, undo, blockade, victory, write failure and crown passed');

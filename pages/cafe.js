@@ -99,6 +99,7 @@ class CafePage extends BasePage {
     const id = person.id;
     const available = cafe.available(id);
     const bond = state.bonds[id] || 0;
+    const friendship=cafe.friendship(bond);
     const count = cafe.cardsFor(state, id);
     const owned = cafe.collectionSize(state);
     const done = state.done['tea/' + id];
@@ -170,6 +171,25 @@ class CafePage extends BasePage {
       return;
     }
 
+    if(this.stage==='moment'){
+      const event=cafe.moment(id,state.day);
+      if(!event){this.lobby();return;}
+      const {scene,reply,recall}=event;
+      box(left,61,cw,395,'#FFEDCB',26);
+      text(scene[0],mid,95,22);
+      portrait(person,mid,198,Math.min(156*k,170));
+      text(person.name+'  ·  Lv.'+friendship.level+' '+friendship.title,mid,295,16,GREEN);
+      text(reply||recall||'今天想和你说件小事。',mid,339,14,MUTED);
+      text(reply?'今天的小事聊完啦':scene[1],mid,379,w<350?14:16);
+      text(this.notice||(reply?(friendship.next?'还差 '+(friendship.next-bond)+' 点升级':'已达最高等级'):'任选一次回应，亲密度 +1'),mid,424,13,GREEN);
+      if(reply)button(left,484,cw,52,'回茶水间',()=>this.lobby(),true);
+      else [0,1].forEach(i=>button(left,476+i*62,cw,51,scene[i+2][0],()=>{
+        const result=cafe.answerMoment(event,i);
+        this.notice=!result?'故事已更新':result.failed?'保存失败，请重试':result.cards?'收到来信！金币 +15':'亲密度 +1';
+      },i===0));
+      return;
+    }
+
     const heroTop = selecting ? 137 : 56;
     box(left, heroTop + 4, cw, 173, '#B7D8BD', 24);
     box(left, heroTop, cw, 173, '#D9F4E7', 24);
@@ -184,9 +204,9 @@ class CafePage extends BasePage {
     const tx = left + cw * 0.49;
     text(person.name, tx, heroTop + 55, 23, GREEN, 'left');
     text(person.drink, tx, heroTop + 85, 16, INK, 'left');
-    text(available ? `亲密度  ${bond}` : '通关遇见后邀请', tx, heroTop + 113, 13, MUTED, 'left');
+    text(available ? `Lv.${friendship.level} · 亲密度 ${bond}` : '通关遇见后邀请', tx, heroTop + 113, 13, MUTED, 'left');
     box(tx, heroTop + 130, cw * 0.43, 7, '#B8DCCF');
-    if (bond) box(tx, heroTop + 130, cw * 0.43 * Math.min(1, bond / 12), 7, GREEN);
+    if (bond) box(tx, heroTop + 130, cw * 0.43 * Math.min(1, bond / 27), 7, GREEN);
 
     if (selecting) {
       box(left, 327, cw, 111, PAPER);
@@ -195,11 +215,14 @@ class CafePage extends BasePage {
       text(event.tip, left + 15, 379, 13, INK, 'left');
       text(available ? (done ? '已送达，今天还可以练习' : '记住配方再调饮，首杯亲密度 +' + (2 + (event.bonus || 0))) : '在主线或每日挑战中抓住这只猫', left + 15, 411, 13, MUTED, 'left');
       text(this.notice || (count < 3 ? `还差 ${STEPS[count] - bond} 点亲密度收到下一封信` : '这位朋友的信已集齐'), mid, 459, 13, GREEN);
-      button(left, 483, cw, 49, available ? (done ? '再练一杯' : '开始接单') : '去选关', () => {
+      const half = (cw - 10) / 2;
+      if(available)button(left+half+10,483,half,49,state.done['moment/'+id]?'今日回忆':'今日小事 ›',()=>{
+        this.notice='';this.stage='moment';
+      });
+      button(left, 483, available?half:cw, 49, available ? (done ? '再练一杯' : '开始接单') : '去选关', () => {
         if (available) this.takeOrder();
         else this.app.navigateTo('levels', { replace: true });
       }, true);
-      const half = (cw - 10) / 2;
       button(left, 548, half, 44, `明信片 ${owned}/${PEOPLE.length*3}`, () => { this.stage = 'album'; });
       button(left + half + 10, 548, half, 44, state.done['visit/' + id] ? '今天已陪伴' : '邀请到工位', () => {
         if (!available) { this.notice = '先在对局中认识这只猫'; return; }

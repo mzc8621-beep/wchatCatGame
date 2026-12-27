@@ -94,3 +94,13 @@ assert.strictEqual(readCoins(), before - 280);
 assert.strictEqual(readDecor().slots.bed, 'night');
 assert.strictEqual(cafe.visit('orange').points, 1);
 console.log('Cafe passed: four events, daily caps, 48 letters, retries, decor, four screens');
+
+assert(!cafe.moment('unknown'));
+const event=cafe.moment('orange','20261231');
+assert.equal(cafe.answerMoment(event,1,'20270101'),null);
+assert.equal(cafe.answerMoment(event,1,event.day).points,1);
+assert.equal(cafe.answerMoment(event,0,event.day),null);
+assert.equal(cafe.moment('orange',event.day).reply,event.scene[3][1]);
+assert.equal(cafe.moment('orange','20270101').recall,event.scene[3][2]);
+assert.equal(cafe.moment('orange','20270102').recall,'');
+assert.equal(cafe.friendship(27).level,10);

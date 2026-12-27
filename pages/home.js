@@ -86,6 +86,7 @@ class HomePage extends BasePage {
       this.pinned=index;
       this.frameMs=65;
       this.room=company.load(index);
+      this.crowned=require("../core/boss").progress().crowned;
       this.slots=readDecor().slots;
       this.residents=life.residents();
       this.visitor=new Visitor(this.room);
@@ -651,6 +652,7 @@ class HomePage extends BasePage {
     const base=this.nodes.daily.y;
     const cam=camera(w,h,angle,base);
     cam.dark=life.darkRoom(this.slots,this.room);
+    cam.crowned=this.crowned;
     life.populate(cam,this.roomImages,this.residents,0,this.visitor,this.roomClock,
       !this.reducedMotion&&this.roomClock<this.reactionUntil?this.reaction:null);
     const points=drawOffice(ctx,{x:0,y:0,w,h,camera:cam},this.slots,angle,this.room,{sleep:false});

@@ -101,7 +101,25 @@ class GameEngine {
       tigerSmash: flags.tigerSmash !== false,
     };
     this.personality = new PersonalitySystem(!simulate);
-    this.cats = level.cats.map((cat, index) => ({
+    this.cats = level.cats.map((cat,index)=>this.makeCat(cat,index));
+
+    for (const cat of this.cats) {
+      const nearest = this.exits.slice().sort((a, b) => {
+        const da = Math.abs(a[0] - cat.row) + Math.abs(a[1] - cat.col);
+        const db = Math.abs(b[0] - cat.row) + Math.abs(b[1] - cat.col);
+        return da - db;
+      })[0];
+      if (nearest && nearest[1] < cat.col) cat.facing = 'left';
+      this.personality.noteEncounter(cat.type);
+      cat.lastPath = this.findExitPath(cat) || [];
+    }
+
+    this.refreshTelegraphs(true);
+    this.refreshEventTelegraph();
+  }
+
+  makeCat(cat,index) {
+    return {
       id: `${cat.type}_${index}`,
       type: cat.type,
       row: cat.pos[0],
@@ -127,21 +145,19 @@ class GameEngine {
       caughtNoted: false,
       pose: 'idle',
       skillFrame: 0,
-    }));
+    };
+  }
 
-    for (const cat of this.cats) {
-      const nearest = this.exits.slice().sort((a, b) => {
-        const da = Math.abs(a[0] - cat.row) + Math.abs(a[1] - cat.col);
-        const db = Math.abs(b[0] - cat.row) + Math.abs(b[1] - cat.col);
-        return da - db;
-      })[0];
-      if (nearest && nearest[1] < cat.col) cat.facing = 'left';
-      this.personality.noteEncounter(cat.type);
-      cat.lastPath = this.findExitPath(cat) || [];
+  callBackup() {
+    const backup=this.level.reinforcement;
+    if (!backup || backup.turn!==this.turn || this.cats.some(cat=>cat.escaped)) return;
+    const [r,c]=backup.pos;
+    const blocked=this.playerBlocks.has(key(r,c))||this.cats.some(cat=>cat.row===r&&cat.col===c);
+    if (!blocked) {
+      this.cats.push(this.makeCat(backup,this.cats.length));
+      this.refreshTelegraphs(false);
     }
-
-    this.refreshTelegraphs(true);
-    this.refreshEventTelegraph();
+    this.pushEvent({kind:blocked?'blockedBackup':'backup'});
   }
 
   buildPortals(pairs) {
@@ -407,6 +423,7 @@ class GameEngine {
       }
     }
     this.advanceCats();
+    if(this.level.reinforcement)this.callBackup();
     this.evaluateState();
     this.history.push({
       turn: this.turn,

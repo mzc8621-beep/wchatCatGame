@@ -142,7 +142,7 @@ class BookPage extends CollectionPage {
     this.text(ctx, role, x, y + heading * .75, width < 330 ? 12 : 14, '#48706C', 'left');
     box(ctx, right - 103, y + heading / 2 - 21, 103, 42, 16, gradient(ctx, y + heading / 2 - 21, 42, '#FFDF83', '#FFB954'));
     this.text(ctx, '茶水间 ›', right - 51, y + heading / 2 - 8, 14, '#643609');
-    this.text(ctx, '亲密度 ' + (this.bonds[type] || 0), right - 51, y + heading / 2 + 9, 11, '#71390C');
+    this.text(ctx, 'Lv.' + require('../core/cafe').friendship(this.bonds[type] || 0).level + ' · 亲密 ' + (this.bonds[type] || 0), right - 51, y + heading / 2 + 9, 11, '#71390C');
     this.addTouchable({ x: right - 103, y: y + heading / 2 - 22, w: 103, h: 44, onTap: () => this.go('cafe', type) });
     const rows = [
       ['技能', SKILL[type]], ['性格', cat.personalityTags.join(' · ')],

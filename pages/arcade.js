@@ -6,6 +6,7 @@ const modes=[
   ['weekly','本周活动','集印章，寻找办公室的秘密','portrait_sesame'],
   ['studio','创作工坊','自制地图，挑战好友','portrait_coal'],
   ['season','办公室搬家','挑战传送带，收集乔迁合影','portrait_tiger'],
+  ['boss','猫王挑战','虎哥守擂，连闯三场赢金冠','champion'],
 ];
 class Arcade extends CollectionPage{
   onLoad(){return this.loadArt('kit',KIT_ASSET_PATHS,modes.map(m=>m[3]));}
@@ -17,7 +18,7 @@ class Arcade extends CollectionPage{
       const y=nav+i*step,h=step-10;
       const img=this.images[key];
       ctx.save();
-      box(ctx,left,y,width,h,19,gradient(ctx,y,h,['#1A1647','#125963','#8C422F','#4A3681','#24576B'][i],'#211D46'));
+      box(ctx,left,y,width,h,19,gradient(ctx,y,h,['#1A1647','#125963','#8C422F','#4A3681','#24576B','#8A3847'][i],'#211D46'));
       ctx.clip();
       if(img){
         const size=Math.min(h-4,width*.32);

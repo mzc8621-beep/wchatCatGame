@@ -338,6 +338,16 @@ function drawOffice(ctx, frame, slots, angle, layout, guests) {
     for(let i=0;i<16;i++)ball(2.15+i*.38,2.99,2.12,.06,i%2?'#7bf4ff':'#ffbdff');
     for(let i=0;i<10;i++)oval(3.75+i*.24,1.41,2.93+.15*(i%3),.05,.06,white,'wall');
   }
+  if(cam&&cam.crowned){
+    // A trophy clipped to the top edge travels with the desk.
+    face([[4.47,1.4,4.24],[4.29,1.4,4.92],[4.68,1.4,4.67],[4.9,1.4,5.09],
+      [5.12,1.4,4.67],[5.51,1.4,4.92],[5.33,1.4,4.24]],'#df7721');
+    face([[4.49,1.42,4.31],[4.36,1.42,4.86],[4.69,1.42,4.58],[4.9,1.42,5],
+      [5.11,1.42,4.58],[5.44,1.42,4.86],[5.31,1.42,4.31]],'#ffc42a');
+    for(const x of [4.29,4.9,5.51])ball(x,1.43,x===4.9?5.09:4.92,.095,'#ffda55');
+    block(4.43,1.39,4.22,.94,.12,.15,'#ffdc57');
+    ball(4.9,1.55,4.55,.11,'#ee3049');
+  }
   if (slots.desk==='night'||(cam&&night)) {
     const [lx,ly]=project(7.27,1.15,3.47);
     const light=ctx.createRadialGradient(lx,ly,0,lx,ly,scale*2.2);

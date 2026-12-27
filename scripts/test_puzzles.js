@@ -85,3 +85,17 @@ assert.strictEqual(duel.best({levelId:6}),5);
 const query = Object.fromEntries(new URLSearchParams(duel.share({levelId:6},5).query));
 assert.strictEqual(duel.invite(duel.invite(query)).target,5);
 console.log('Replayed 16 three-star office maps. Timed',timed,'pressure',pressure,'glass',glass);
+
+// Replaying a pre-1.6 coffee must not introduce a box or spend a new inventory item.
+{
+const legacy=new GameEngine({...deadline,limit:3});
+const before=legacy.capture();
+assert(legacy.replayLegacyCoffee(1,1).ok);
+assert.equal(legacy.playerBlocks.size,0);
+const restoredCoffee=new GameEngine(legacy.level);
+restoredCoffee.importState(legacy.exportState());
+assert(saves.restoreTurns(restoredCoffee,[{tool:'coffee',place:[1,1],before}]));
+assert.equal(restoredCoffee.history[0].tool,'legacyCoffee');
+assert.equal(tryTurn({...restoredCoffee.history[0],level:legacy.level,before}).status,'playing');
+assert.equal(tryTurn({tool:'coffeeBox',place:[1,1],level:legacy.level,before}).status,'won');
+}
