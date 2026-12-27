@@ -28,6 +28,7 @@ class DecorPage extends BasePage {
     this.index = Number.isInteger(this.query.room) && this.query.room >= 0 && this.query.room < this.stats.count ? this.query.room : 0;
     this.room = company.load(this.index);
     this.crowned=require("../core/boss").progress().crowned;
+    this.street=require('../core/street').display();
     this.crystals=require('../core/mirror').scores().every(Boolean);
     this.undo = [];
     this.visitor = new Visitor(this.room);
@@ -276,6 +277,7 @@ class DecorPage extends BasePage {
     cam.dark=dark;
     if(this.room.autoLight)cam.daylight=life.daylight();
     cam.crowned=this.crowned;
+    cam.street=preview&&(!this.slot||this.slot==='wall')?null:this.street;
     cam.crystals=this.crystals;
     cam.grid=this.drag&&(this.playMode?this.dragSlot:this.slot);
     cam.invalid=this.invalid;
@@ -290,7 +292,7 @@ class DecorPage extends BasePage {
         ctx.beginPath();ctx.moveTo(px-7,py);ctx.lineTo(px+7,py);ctx.lineTo(px,py+14);ctx.fill();
       }
     }
-    if(this.images.moving){
+    if(this.images.moving&&!cam.street){
       const [x,y]=points.wall;
       ctx.drawImage(this.images.moving,x-44,y-22,88,44);
     }
@@ -357,6 +359,9 @@ class DecorPage extends BasePage {
       if(!preview)this.app.navigateTo('company',{replace:true,query:{directory:true,room:this.index}});
     });
     if(!preview){
+      if(!this.undo.length&&w>=310)pill('street','猫街共建',left+152,line,Math.min(100,w-246),()=>{
+        this.app.navigateTo('street',{replace:true,query:{room:this.index}});
+      },true);
       pill('photo','取景',left,line+47,64,()=>{
         this.photo=true;
         if(wx.showToast)wx.showToast({title:'横滑换角度，轻点退出',icon:'none',duration:1400});

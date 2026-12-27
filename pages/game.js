@@ -942,6 +942,7 @@ class GamePage extends BasePage {
         const prevStars = starCount(progress, this.level.id);
         const hadMedal = !!progress.medals[this.level.id];
         const updated = recordWin(this.level.id, stars, this.engine.turn);
+        this.streetNote = require("../core/street").win(stars);
         this.newMedal = !!updated.medals[this.level.id] && !hadMedal;
         require('../core/tasks').noteCampaignWin(stars);
         coins = winReward({ stars, firstClear, prevStars });
@@ -990,6 +991,7 @@ class GamePage extends BasePage {
         status: this.engine.status,
         moves: this.engine.turn,
         stars: this.currentStars(),
+        streetNote:this.streetNote,
         shortfall: Math.max(0, (this.level.star3 != null ? this.level.star3 : defaultStarCuts(this.level).star3)
           - this.engine.obstaclesLeft),
         mode: this.mode,

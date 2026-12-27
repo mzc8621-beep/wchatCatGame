@@ -224,6 +224,11 @@ function drawOffice(ctx, frame, slots, angle, layout, guests) {
     }
     for(let i=0;i<5;i++) oval(4.22+i*.35,.36,4.86+.38*Math.sin(i*.78),.18,.33,'#408e63','wall');
   }
+  if(cam&&cam.street){
+    require('./street-art')((vertices,color)=>{
+      face(vertices.map(([x,y])=>[3.56+x*2.88/300,.55,5.9-y*1.77/125]),color);
+    },cam.street);
+  }
   if(night) {
     for(let i=0;i<12;i++) {
       const x=.6+i*.79;

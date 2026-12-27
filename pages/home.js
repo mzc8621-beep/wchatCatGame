@@ -87,6 +87,7 @@ class HomePage extends BasePage {
       this.frameMs=65;
       this.room=company.load(index);
       this.crowned=require("../core/boss").progress().crowned;
+      this.street=require('../core/street').display();
       this.crystals=require('../core/mirror').scores().every(Boolean);
       this.slots=readDecor().slots;
       this.residents=life.residents(index);
@@ -666,6 +667,7 @@ class HomePage extends BasePage {
     cam.dark=life.darkRoom(this.slots,this.room);
     if(this.room.autoLight)cam.daylight=life.daylight();
     cam.crowned=this.crowned;
+    cam.street=this.street;
     cam.crystals=this.crystals;
     life.populate(cam,this.roomImages,this.residents,0,this.visitor,this.roomClock,
       !this.reducedMotion&&this.roomClock<this.reactionUntil?this.reaction:null,this.reactionBond);
