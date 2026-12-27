@@ -23,7 +23,7 @@ function map(index,rotation=0){
     for(let i=0;i<rotation;i++)[r,c]=[c,4-r];
     return [r,c];
   }
-  return {name,id:401+index,rows:5,cols:5,obstacles:5,cats:[{type:'black',pos:pos(start)}],
+  return {name,preferSpace:true,id:401+index,rows:5,cols:5,obstacles:5,cats:[{type:'black',pos:pos(start)}],
     exits:exits.map(pos),walls:walls.map(pos),items:{fish:0,coffee:0,steel:0}};
 }
 

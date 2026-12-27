@@ -1220,7 +1220,13 @@ class GamePage extends BasePage {
     this.handleBoardTap(event);
   }
 
+  fishHint() {
+    return this.engine.cats.some(c=>!c.escaped&&this.engine.abilityOn('orangeSleep',c))
+      ? '小鱼干只吸引三步内的橘猫' : '本局没有能被鱼干吸引的猫';
+  }
+
   selectTool(id) {
+    if ((id==='fish'||id==='steel')&&id===this.selectedTool) id='box';
     if (id === 'fish' && this.engine.fishCount <= 0) {
       this.notice = this.level.id < 4 && this.mode === 'campaign' ? '第 4 关解锁小鱼干' : '小鱼干用完了';
       this.app.render();
@@ -1244,7 +1250,7 @@ class GamePage extends BasePage {
     }
     this.selectedTool = id;
     this.notice = id === 'fish'
-      ? '点空格放下小鱼干'
+      ? this.fishHint()
       : (id === 'coffee' ? '点空格放纸箱，猫休息一次 · 再点取消' : (id === 'steel' ? '点空格放下加固纸箱，虎哥撞不碎' : ''));
     const step = currentStep(this.tutorial);
     if (step && step.require === 'selectFish' && id === 'fish') this.advanceTutorialStep();
@@ -1662,7 +1668,7 @@ class GamePage extends BasePage {
     if (this.briefing) {
       return { text: '看完说明后点击继续', icon: this.briefingBadge() };
     }
-    if (this.selectedTool === 'fish') return { text: '点空格放下小鱼干', icon: this.images.fish_tool };
+    if (this.selectedTool === 'fish') return { text: this.fishHint(), icon: this.images.fish_tool };
     if (this.selectedTool === 'coffee') return { text: '点空格放纸箱，猫休息一次 · 再点取消', icon: this.images.coffee_tool };
     if (this.selectedTool === 'steel') return { text: '点空格放下加固纸箱，虎哥撞不碎', icon: this.images.steel_tool };
     const skillHint = this.skillHintText();

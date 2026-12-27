@@ -1,10 +1,10 @@
 const playground=require('./playground');
-const {sizes}=require('./company');
+const {sizes,toySlots,kindKey}=require('./company');
 
 // Orthographic room camera. The floor extends past the viewport on every side.
-function camera(w,h,angle,base){
+function camera(w,h,angle,base,fit=false){
   const c=Math.cos(angle),s=Math.sin(angle);
-  const scale=w/(9.75*Math.max(c,s)+3*Math.min(c,s));
+  const scale=w/(fit?10*c+8*s+.65:9.75*Math.max(c,s)+3*Math.min(c,s));
   const rise=(base-h*.39)/(scale*(10*s+8*c));
   const up=(h*.39+(base-h*.39)*.13)/(scale*7);
   const ox=w/2-(5*c-4*s)*scale;
@@ -20,7 +20,7 @@ function camera(w,h,angle,base){
 function blocked(room){
   const cells=new Set([18,19]);
   for(const [id,size] of Object.entries(sizes)){
-    if(id==='toy'&&!room.toy)continue;
+    if(id.startsWith('toy')&&!room[id])continue;
     const [x,z,r]=room[id];
     const [w,d]=r%2?[size[1],size[0]]:size;
     for(let a=x;a<x+w;a++)for(let b=z;b<z+d;b++)cells.add(b*10+a);
@@ -84,12 +84,14 @@ class Visitor {
     this.clock=0;
     return true;
   }
-  play(){
-    if(!this.room.toy||this.playTime!==null)return false;
+  play(slot='toy'){
+    if(!this.room[slot]||this.playTime!==null)return false;
     const moving=this.route.length&&this.clock>0;
-    const route=playground.approach(paths(this.room,moving?this.route[0]:this.cell),this.room.toy);
+    const route=playground.approach(paths(this.room,moving?this.route[0]:this.cell),this.room[slot]);
     if(!route)return false;
     this.route=moving?route:route.slice(1);
+    this.target=slot;
+    this.kind=this.room[kindKey(slot)];
     this.headingToToy=true;
     this.pause=0;
     return true;
@@ -100,7 +102,10 @@ class Visitor {
       this.playIn-=dt;
       if(!this.headingToToy&&this.playIn<=0){
         this.playIn=10000;
-        this.play();
+        const start=toySlots.indexOf(this.target);
+        for(let i=1;i<=toySlots.length;i++){
+          if(this.play(toySlots[(start+i)%toySlots.length]))break;
+        }
       }
       if(this.headingToToy&&!this.route.length){
         this.headingToToy=false;

@@ -50,3 +50,11 @@ assert(!expired.place(1,2,61000));
 assert.equal(expired.remaining,0);
 assert.equal(expired.engine.turn,0);
 console.log('Sprint: 48 variants, deck, timer, transitions, pauses and standalone scores passed');
+
+const cross=map(2,1);
+const open=new GameEngine(cross,{simulate:true});
+const usual=new GameEngine({...cross,preferSpace:false},{simulate:true});
+const fast=open.findExitPath(open.cats[0]),normal=usual.findExitPath(usual.cats[0]);
+assert.equal(fast.length,normal.length);
+assert.deepEqual(fast[1],[2,2]);
+assert.deepEqual(normal[1],[1,1]);

@@ -331,6 +331,16 @@ class HomePage extends BasePage {
     const clickable = HOME_SPRITES.filter((item) => item.clickable);
     if(this.room){
       this.roomHits={};
+      for(const slot of company.toySlots){
+        if(!this.room[slot]||this.reducedMotion)continue;
+        const target={name:slot,x:-100,y:-100,w:48,h:48,onTap:()=>{
+          this.noteText=this.visitor.playTime!==null?'等我玩完这一次！':
+            this.visitor.play(slot)?'来啦！':'玩具旁边要留条路哦';
+          this.noteUntil=Date.now()+1500;
+        }};
+        this.touchables.push(target);
+        this.roomHits[slot]=target;
+      }
       for(const [i,name] of ['cat','napper','helper'].entries()){
         if(i>=this.residents.length)break;
         const target={name,x:-100,y:-100,w:56,h:56,onTap:()=>{
@@ -651,19 +661,17 @@ class HomePage extends BasePage {
   drawRoom(ctx){
     const {w,h}=this.layout, angle=.39;
     const base=this.nodes.daily.y;
-    const cam=camera(w,h,angle,base);
+    const cam=camera(w,h,angle,base,this.room.toy);
     cam.dark=life.darkRoom(this.slots,this.room);
+    if(this.room.autoLight)cam.daylight=life.daylight();
     cam.crowned=this.crowned;
     life.populate(cam,this.roomImages,this.residents,0,this.visitor,this.roomClock,
       !this.reducedMotion&&this.roomClock<this.reactionUntil?this.reaction:null,this.reactionBond);
     const points=drawOffice(ctx,{x:0,y:0,w,h,camera:cam},this.slots,angle,this.room,{sleep:false});
-    if(cam.dark){
-      ctx.fillStyle='rgba(33,26,88,.24)';
-      ctx.fillRect(0,0,w,h);
-    }
+    life.light(ctx,w,h,cam);
     for(const [name,hit] of Object.entries(this.roomHits)){
       const point=points[name];
-      if(point){hit.x=point[0]-28;hit.y=point[1]-28;}
+      if(point){hit.x=point[0]-hit.w/2;hit.y=point[1]-hit.h/2;}
     }
   }
 

@@ -14,7 +14,7 @@ function approach(paths,[x,z]){
   });
 }
 function animate(cat,dt){
-  const [x,z]=cat.room.toy,kind=cat.room.play;
+  const [x,z]=cat.room[cat.target],kind=cat.kind;
   const t=cat.playTime+=dt;
   const originX=cat.cell%10+.5,originZ=Math.floor(cat.cell/10)+.5;
   const p=Math.min(1,t/530,Math.max(0,(3500-t)/530));

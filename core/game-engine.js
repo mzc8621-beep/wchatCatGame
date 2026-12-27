@@ -1,6 +1,7 @@
 const {
   shortestPath,
   shortestFirstSteps,
+  neighbors,
   shortestBreakPath,
   pathLength,
   manhattan,
@@ -238,12 +239,15 @@ class GameEngine {
   }
 
   findExitPath(cat, ignoreCats = false, includeJam = true, includeMovers = true) {
-    return shortestPath(
-      [cat.row, cat.col],
-      this.exits,
-      this.walkBlocked(cat, ignoreCats, includeJam, includeMovers),
-      this.portals
-    );
+    const blocked=this.walkBlocked(cat,ignoreCats,includeJam,includeMovers);
+    const start=[cat.row,cat.col];
+    if(!this.level.preferSpace)return shortestPath(start,this.exits,blocked,this.portals);
+    // Sprint only: break equal-distance ties by the number of open escape routes.
+    const {path,firstSteps}=shortestFirstSteps(start,this.exits,blocked,this.portals);
+    if(firstSteps.length<2)return path;
+    const space=([r,c])=>neighbors(r,c,this.portals).filter(([a,b])=>!blocked(a,b)).length;
+    const step=firstSteps.reduce((best,next)=>space(next)>space(best)?next:best);
+    return [start,...shortestPath(step,this.exits,blocked,this.portals)];
   }
 
   findFishPath(cat) {

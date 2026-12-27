@@ -49,13 +49,14 @@ class Visit extends CollectionPage{
       this.text(ctx,this.card?'猫咪正在开门…':'这张工位卡片无法打开',mid,h/2,18,'#683E28');
     }else{
       const {room,slots,residents,crowned}=this.card;
-      const cam=camera(w,h,this.angle,y-52);
+      const cam=camera(w,h,this.angle,y-52,room.toy);
       cam.dark=life.darkRoom(slots,room);
+      if(room.autoLight)cam.daylight=life.daylight();
       cam.crowned=crowned;
       life.populate(cam,this.images,residents,0,this.visitor,this.clock,
         !this.still&&this.clock<this.until?this.reaction:null);
       const points=drawOffice(ctx,{x:0,y:0,w,h,camera:cam},slots,this.angle,room,{sleep:false});
-      if(cam.dark){ctx.fillStyle='rgba(33,26,88,.24)';ctx.fillRect(0,0,w,h);}
+      life.light(ctx,w,h,cam);
       for(const [i,name] of ['cat','napper','helper'].entries()){
         if(!points[name])continue;
         const [x,cy]=points[name];

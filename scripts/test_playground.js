@@ -69,3 +69,33 @@ data.cat_game_companion0='flash';
 assert.equal(life.residents(0)[0],'flash');
 assert.equal(life.residents(1)[0],'orange');
 console.log('Interactive toys, visitors, collision, gating, companions and room card round-trips passed');
+
+const suite=['crate','tree','bounce'].reduce(company.withToy,base);
+assert(company.accessible(suite));
+assert(!company.accessible({...suite,toy:[1,6,0]}));
+assert(!company.valid({...suite,play3:'tree'}));
+assert(!company.valid({...suite,toy3:suite.toy}));
+const visitor=new Visitor(suite);
+const played=new Set();
+for(let i=0;i<800;i++){
+  visitor.tick(85);
+  if(visitor.playTime!==null)played.add(visitor.kind);
+}
+assert.deepEqual([...played],['bounce','tree','crate']);
+const treeFirst=company.withToy(suite,'tree');
+assert.deepEqual(treeFirst.toy,suite.toy2);
+const removed=company.withToy(treeFirst,null);
+assert.equal(removed.play,'bounce');
+assert.equal(removed.play2,'crate');
+assert(!removed.toy3);
+for(const layout of [suite,removed,{...base,autoLight:true},{...suite,autoLight:true}]){
+  const scene={room:layout,slots,residents,crowned:false};
+  const code=card.pack(scene);
+  assert(code.startsWith('R2'));
+  assert.deepStrictEqual(card.parse(code),scene);
+  assert(!card.parse(code+'399'));
+}
+assert.equal(life.daylight(5).dark,true);
+assert.equal(life.daylight(19).dark,true);
+assert.equal(new Set([7,12,17,22].map(h=>life.daylight(h).sky)).size,4);
+console.log('Multiple toys, access paths, automatic play, light and R2 room cards passed');

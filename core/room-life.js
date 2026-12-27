@@ -41,7 +41,7 @@ function populate(cam, images, list, index, cat, clock, reaction, points=0) {
   }
   cam.sprite=images[key(0)+'_'+(reaction==='cat'?greeting:pose+'_'+frame)];
   if(cat.playTime!=null){
-    const action=cat.jumping?'jump':cat.room.play==='crate'?'look':'wave';
+    const action=cat.jumping?'jump':cat.kind==='crate'?'look':'wave';
     cam.sprite=images[key(0)+'_'+action]||cam.sprite;
   }
   if(cam.sprite)cam.cat=cat;
@@ -49,7 +49,18 @@ function populate(cam, images, list, index, cat, clock, reaction, points=0) {
   if(list.length>2)cam.helper=images[key(2)+(reaction==='helper'?'_'+greeting:'_look')];
 }
 
+function daylight(hour=new Date().getHours()){
+  if(hour<6||hour>=19)return {sky:'#20275F',tint:'rgba(33,26,88,.24)',dark:true};
+  if(hour<10)return {sky:'#A6E8FA',tint:'rgba(255,231,149,.11)'};
+  if(hour<16)return {sky:'#66C9ED'};
+  return {sky:'#FFA482',tint:'rgba(249,102,51,.17)'};
+}
+function light(ctx,w,h,cam){
+  const tint=cam.daylight?cam.daylight.tint:cam.dark?'rgba(33,26,88,.24)':null;
+  if(tint){ctx.fillStyle=tint;ctx.fillRect(0,0,w,h);}
+}
 function darkRoom(slots,room){
+  if(room.autoLight)return !!daylight().dark;
   return ['night','space','arcade'].includes(slots.wall)!==!!room.night;
 }
 
@@ -67,4 +78,4 @@ function pinned(count){
   return Number.isInteger(index)&&index>=0&&index<count?index:-1;
 }
 
-module.exports={bond,residents,loadResidents,populate,darkRoom,greet,pinned};
+module.exports={daylight,light,bond,residents,loadResidents,populate,darkRoom,greet,pinned};

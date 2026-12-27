@@ -83,6 +83,9 @@ class DecorPage extends BasePage {
 
   change(next,undo=false) {
     if(!company.valid(next)) {this.notice='位置被占用或超出房间';return;}
+    if(!undo&&!company.accessible(next)&&company.accessible(this.room)){
+      this.notice='通道被堵 · 请给猫咪留条路';return;
+    }
     if(!company.save(this.index,next)) {this.notice='保存失败，请重试';return;}
     if(undo)this.undo.pop();
     else this.undo=this.undo.concat(this.room).slice(-30);
@@ -213,11 +216,12 @@ class DecorPage extends BasePage {
       const [x,z,r]=this.room[p.slot],pos=this.cam.floor(t.clientX,t.clientY);
       const move=[x+Math.round(pos[0]-p.floor[0]),z+Math.round(pos[1]-p.floor[1]),r];
       this.drag={...this.room,[p.slot]:move};
-      this.invalid=!company.valid(this.drag);
-      this.playMode=p.slot==='toy';
+      this.invalid=!company.valid(this.drag)||(!company.accessible(this.drag)&&company.accessible(this.room));
+      this.playMode=p.slot.startsWith('toy');
+      this.dragSlot=p.slot;
       this.slot=this.playMode?null:p.slot;
       this.notice=this.invalid?'位置不可用 · 松手还原':'松手放置';
-    }else if(!p.target||p.target.slot){
+    }else if(this.photo||!p.target||p.target.slot){
       this.angle=Math.max(.12,Math.min(1.33,p.angle+dx/this.layout.w*1.85));
     }
     this.app.render();
@@ -239,7 +243,7 @@ class DecorPage extends BasePage {
     }else if(this.drag){
       const next=this.drag;
       this.drag=null;
-      this.change(next);
+      this.change(this.playMode?company.withToy(next,next[company.kindKey(this.dragSlot)]):next);
     }else if(!p.moved){
       if(p.target&&p.target===this.findTouchTarget(t.clientX,t.clientY))p.target.onTap();
       else if(!p.target&&!this.preview){
@@ -267,10 +271,11 @@ class DecorPage extends BasePage {
     const slots={...this.decor.slots},preview=this.preview;
     if(preview)(this.slot?[this.slot]:SLOTS).forEach(k=>slots[k]=preview.id);
     const dark=life.darkRoom(slots,this.room);
-    const cam=this.cam=camera(w,h,this.angle,themeY-17);
+    const cam=this.cam=camera(w,h,this.angle,this.photo?h*.92:themeY-17,this.room.toy||this.photo);
     cam.dark=dark;
+    if(this.room.autoLight)cam.daylight=life.daylight();
     cam.crowned=this.crowned;
-    cam.grid=this.drag&&(this.playMode?'toy':this.slot);
+    cam.grid=this.drag&&(this.playMode?this.dragSlot:this.slot);
     cam.invalid=this.invalid;
     if(!this.drag)life.populate(cam,this.images,this.residents,this.catIndex,this.visitor,this.clock,
       this.clock<this.waveUntil?'cat':null,this.reactionBond);
@@ -297,9 +302,10 @@ class DecorPage extends BasePage {
       box(ctx,x+29,y+6,34,36,4,'#FFF2CA');
       ctx.drawImage(this.images.photo,x+30,y+7,32,32);
     }
-    if(dark){
-      ctx.fillStyle='rgba(33,26,88,.24)';
-      ctx.fillRect(0,0,w,h);
+    life.light(ctx,w,h,cam);
+    if(this.photo){
+      this.addTouchable({name:'exitPhoto',x:0,y:0,w,h,onTap:()=>{this.photo=false;}});
+      return;
     }
     const text=(s,x,y,size=14,color='#54321E')=>this.drawText(ctx,s,x,y,{size,color,bold:true});
     const tap=(name,x,y,w,h,onTap)=>this.addTouchable({name,x,y,w,h,onTap});
@@ -311,11 +317,15 @@ class DecorPage extends BasePage {
       tap(key,x,y,bw,44,action);
     };
     if(!preview){
-      for(const slot of (points.toy?[...SLOTS,'toy']:SLOTS)){
+      for(const slot of [...SLOTS,...company.toySlots.filter(k=>points[k])]){
         const [x,y]=points[slot];
         const size=Math.min(w*.2,slot==='floor'?46:72);
         const hit={slot,name:slot,x:Math.max(0,Math.min(w-size,x-size/2)),
-          y:Math.max(line+(x>=w-95?96:46)-size/2,Math.min(themeY-48-size/2,y-size/2)),w:size,h:size,onTap:()=>slot==='toy'?this.openToys():this.select(slot)};
+          y:Math.max(line+(x>=w-95?96:46)-size/2,Math.min(themeY-48-size/2,y-size/2)),w:size,h:size,onTap:()=>{
+            if(!slot.startsWith('toy'))return this.select(slot);
+            this.openToys();
+            this.setToy(toys.find(t=>t.id===this.room[company.kindKey(slot)]));
+          }};
         this.hotspots.push(hit);
         this.touchables.push(hit);
         if(this.slot===slot&&!this.drag){
@@ -345,7 +355,17 @@ class DecorPage extends BasePage {
       if(!preview)this.app.navigateTo('company',{replace:true,query:{directory:true,room:this.index}});
     });
     if(!preview){
-      pill('lighting',dark?'日光':'夜灯',w-76,line,64,()=>this.change({...this.room,night:!this.room.night}));
+      pill('photo','取景',left,line+47,64,()=>{
+        this.photo=true;
+        if(wx.showToast)wx.showToast({title:'横滑换角度，轻点退出',icon:'none',duration:1400});
+      });
+      pill('lighting',this.room.autoLight?'随时间':this.room.night?'自动光':dark?'日光':'夜灯',w-76,line,64,()=>{
+        if(this.room.autoLight){
+          const {autoLight,...normal}=this.room;
+          this.change({...normal,night:false});
+        }else if(this.room.night)this.change({...this.room,autoLight:true});
+        else this.change({...this.room,night:true});
+      });
       pill('pin',this.pinned===this.index?'还原首页':'设为首页',w-94,line+47,82,()=>{
         const next=this.pinned===this.index?-1:this.index;
         if(!Storage.set('roomOnHome',next)){this.notice='保存失败，请重试';return;}
@@ -369,17 +389,18 @@ class DecorPage extends BasePage {
         this.waveUntil=0;
         require('../core/audio').playCatSfx(key);
       });
-      text(this.notice||(this.room.toy?'拖动摆放 · 点同款呼唤猫咪':'限时抓猫最佳 '+this.high+' 只'),mid-39,themeY-23,12,'#fff6e4');
+      text(this.notice||(this.room.toy?'拖动摆放 · 点玩具呼唤猫咪':'限时抓猫最佳 '+this.high+' 只'),mid-39,themeY-23,12,'#fff6e4');
       toys.forEach((toy,i)=>{
         const x=left+i*(bw+gap),active=this.room.play===toy.id,locked=this.high<toy.score;
         box(ctx,x,themeY+4,bw,bh,15,active?'#a34b12':'#694731');
         box(ctx,x,themeY,bw,bh,15,active?gradient(ctx,themeY,bh,'#ffed98','#ffb54b'):locked?'#ebdfd5':'#fffae8');
         text(toy.name,x+bw/2,themeY+bh*.32,16);
-        text(active?'玩一次 ›':locked?'抓 '+toy.score+' 只解锁':'摆放 ›',x+bw/2,themeY+bh*.72,12,locked?'#764e38':'#235745');
+        const placed=company.toySlots.some(k=>this.room[company.kindKey(k)]===toy.id);
+        text(active?'玩一次 ›':placed?'已摆放 ›':locked?'抓 '+toy.score+' 只解锁':'摆放 ›',x+bw/2,themeY+bh*.72,12,locked?'#764e38':'#235745');
         tap(toy.id,x,themeY,bw,bh,()=>this.setToy(toy));
       });
       pill('styles','‹ 换装',left,bar,bw,()=>{this.playMode=false;this.notice='';});
-      pill('stow','收纳',mid-bw/2,bar,bw,()=>this.setToy(null));
+      pill('stow',this.room.play?'收起'+toys.find(t=>t.id===this.room.play).name:'收纳',mid-bw/2,bar,bw,()=>this.setToy(null));
       pill('sprint','限时抓猫 ›',left+2*(bw+gap),bar,bw,()=>this.app.navigateTo('sprint',{replace:true}),true);
       return;
     }

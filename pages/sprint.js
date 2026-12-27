@@ -58,7 +58,7 @@ class Sprint extends Boss {
       const top=nav+h;
       const high=best();
       const goal=high<3?'单局抓 3 只解锁猫爬架':high<6?'单局抓 6 只解锁蹦床':'已集齐限时挑战玩具';
-      this.text(ctx,done?(run.recorded?'本机最佳 '+high+' 只':'成绩保存失败，请重试'):'点空格放纸箱，围住黑闪',mid,top+gap,17,'white');
+      this.text(ctx,done?(run.recorded?'本机最佳 '+high+' 只':'成绩保存失败，请重试'):'点空格放箱，黑闪偏爱宽路',mid,top+gap,17,'white');
       this.text(ctx,done?(run.caught>this.best&&run.recorded?'刷新纪录！':'再来一局，挑战纪录'):'每图 5 箱 · 黑闪第 4 步连走两格',mid,top+gap*2,14,'#BCE0DE');
       this.text(ctx,goal,mid,top+gap*3,15,'#FFE19C');
       if(done){
