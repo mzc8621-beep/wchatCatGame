@@ -11,6 +11,7 @@ const { playSfx } = require('../core/audio');
 
 const NAMES = { wall: '挂画', floor: '地毯', desk: '书桌', chair: '椅子', bed: '猫窝' };
 const STYLES = { wood: '原木', night: '夜色', plant: '绿植' };
+const {toys}=require('../core/playground');
 const company = require('../core/company');
 const {camera, Visitor} = require('../core/room');
 const life = require('../core/room-life');
@@ -34,9 +35,11 @@ class DecorPage extends BasePage {
     this.moved = require('../core/season').progress().count;
     this.badge = require('../core/weekly').read().wear;
     this.catIndex = 0;
-    this.residents=life.residents();
+    this.residents=life.residents(this.index);
     this.pinned=life.pinned(this.stats.count);
     this.themePage=0;
+    this.playMode=!!this.query.play;
+    this.high=require('../core/sprint').best();
     this.guest = PEOPLE.find(p => p.id === this.query.guest);
   }
 
@@ -83,8 +86,9 @@ class DecorPage extends BasePage {
     if(!company.save(this.index,next)) {this.notice='保存失败，请重试';return;}
     if(undo)this.undo.pop();
     else this.undo=this.undo.concat(this.room).slice(-30);
+    const same=JSON.stringify({...next,night:false})===JSON.stringify({...this.room,night:false});
     this.room=next;
-    this.visitor=new Visitor(next);
+    if(!same)this.visitor=new Visitor(next);
     this.notice='';
     playSfx('dress_up');
   }
@@ -94,7 +98,52 @@ class DecorPage extends BasePage {
     this.change({...this.room,[this.slot]:[x,z,(r+1)%4]});
   }
 
+  sharePayload(){
+    const list=this.residents.slice(this.catIndex).concat(this.residents.slice(0,this.catIndex));
+    return require('../core/room-card').payload({
+      room:this.room,slots:this.decor.slots,residents:list,crowned:this.crowned
+    });
+  }
+
+  shareRoom(){
+    this.notice='点右上角菜单，分享已保存的工位';
+    try{
+      if(wx.shareAppMessage){
+        wx.shareAppMessage(this.sharePayload());
+        this.notice='';
+      }
+    }catch(_){ /* The system menu also uses sharePayload. */ }
+  }
+
+  openToys(){
+    this.playMode=true;
+    this.slot=null;
+    this.preview=null;
+    this.notice='';
+  }
+
+  setToy(toy){
+    if(toy&&this.high<toy.score){
+      this.notice='限时抓猫单局抓 '+toy.score+' 只解锁';
+      return;
+    }
+    const next=company.withToy(this.room,toy&&toy.id);
+    if(!next){this.notice='请先留出 2 × 2 空地';return;}
+    if(toy&&this.room.play===toy.id)return this.invite();
+    if(!toy&&!this.room.toy){this.notice='还没摆放玩具';return;}
+    this.change(next);
+    if(this.room===next&&toy&&!this.still)this.invite();
+  }
+
+  invite(){
+    if(!this.room.toy){this.notice='先选一件玩具';return;}
+    if(this.still){this.notice='已开启减弱动效';return;}
+    if(this.visitor.playTime!==null){this.notice='猫咪正在玩耍';return;}
+    this.notice=this.visitor.play()?'猫咪来啦！':'留出一条通往玩具的路吧';
+  }
+
   select(slot) {
+    this.playMode=false;
     this.preview = null;
     this.notice = '';
     this.slot = this.slot === slot ? null : slot;
@@ -165,7 +214,8 @@ class DecorPage extends BasePage {
       const move=[x+Math.round(pos[0]-p.floor[0]),z+Math.round(pos[1]-p.floor[1]),r];
       this.drag={...this.room,[p.slot]:move};
       this.invalid=!company.valid(this.drag);
-      this.slot=p.slot;
+      this.playMode=p.slot==='toy';
+      this.slot=this.playMode?null:p.slot;
       this.notice=this.invalid?'位置不可用 · 松手还原':'松手放置';
     }else if(!p.target||p.target.slot){
       this.angle=Math.max(.12,Math.min(1.33,p.angle+dx/this.layout.w*1.85));
@@ -220,10 +270,10 @@ class DecorPage extends BasePage {
     const cam=this.cam=camera(w,h,this.angle,themeY-17);
     cam.dark=dark;
     cam.crowned=this.crowned;
-    cam.grid=this.drag&&this.slot;
+    cam.grid=this.drag&&(this.playMode?'toy':this.slot);
     cam.invalid=this.invalid;
     if(!this.drag)life.populate(cam,this.images,this.residents,this.catIndex,this.visitor,this.clock,
-      this.clock<this.waveUntil?'cat':null);
+      this.clock<this.waveUntil?'cat':null,this.reactionBond);
     const points=drawOffice(ctx,{camera:cam,x:0,y:0,w,h},slots,this.angle,this.drag||this.room,{sleep:false});
     if(this.moved>=3){
       const [x,y]=points.wall;
@@ -261,11 +311,11 @@ class DecorPage extends BasePage {
       tap(key,x,y,bw,44,action);
     };
     if(!preview){
-      for(const slot of SLOTS){
+      for(const slot of (points.toy?[...SLOTS,'toy']:SLOTS)){
         const [x,y]=points[slot];
         const size=Math.min(w*.2,slot==='floor'?46:72);
         const hit={slot,name:slot,x:Math.max(0,Math.min(w-size,x-size/2)),
-          y:Math.max(line+(x>=w-95?96:46)-size/2,Math.min(themeY-48-size/2,y-size/2)),w:size,h:size,onTap:()=>this.select(slot)};
+          y:Math.max(line+(x>=w-95?96:46)-size/2,Math.min(themeY-48-size/2,y-size/2)),w:size,h:size,onTap:()=>slot==='toy'?this.openToys():this.select(slot)};
         this.hotspots.push(hit);
         this.touchables.push(hit);
         if(this.slot===slot&&!this.drag){
@@ -276,8 +326,8 @@ class DecorPage extends BasePage {
       if(points.cat&&!this.hotspots.some(t=>t.slot!=='floor'&&Math.abs(points.cat[0]-t.x-t.w/2)<t.w/2&&Math.abs(points.cat[1]-t.y-t.h/2)<t.h/2)){
         const [x,y]=points.cat;
         tap('cat',Math.max(0,Math.min(w-50,x-25)),Math.max(top,Math.min(bottom-50,y-25)),50,50,()=>{
-          this.catIndex=(this.catIndex+1)%this.residents.length;
           this.notice=life.greet(this.residents[this.catIndex]);
+          this.reactionBond=life.bond(this.residents[this.catIndex]);
           this.refresh();
           if(!this.still)this.waveUntil=this.clock+1100;
         });
@@ -303,6 +353,35 @@ class DecorPage extends BasePage {
         this.notice=next===-1?'已恢复经典首页':'已设为首页 · 布局同步更新';
       });
       if(this.undo.length)pill('undo','撤销',w-145,line,61,()=>this.change(this.undo[this.undo.length-1],true));
+    }
+    if(this.playMode){
+      const gap=7,bw=(width-gap*2)/3,bh=bar-themeY-9;
+      box(ctx,left,themeY-39,width-79,32,16,'rgba(63,35,37,.8)');
+      box(ctx,w-left-73,themeY-39,73,32,16,'#26634A');
+      text('换猫 ›',w-left-36,themeY-23,13,'white');
+      tap('cycle',w-left-73,themeY-45,73,44,()=>{
+        if(this.residents.length===1){this.notice='在主线认识更多猫咪吧';return;}
+        const next=(this.catIndex+1)%this.residents.length;
+        const key=this.residents[next];
+        if(!Storage.set('companion'+this.index,key)){this.notice='保存失败，请重试';return;}
+        this.catIndex=next;
+        this.notice='已换猫 · 亲密度 '+life.bond(key);
+        this.waveUntil=0;
+        require('../core/audio').playCatSfx(key);
+      });
+      text(this.notice||(this.room.toy?'拖动摆放 · 点同款呼唤猫咪':'限时抓猫最佳 '+this.high+' 只'),mid-39,themeY-23,12,'#fff6e4');
+      toys.forEach((toy,i)=>{
+        const x=left+i*(bw+gap),active=this.room.play===toy.id,locked=this.high<toy.score;
+        box(ctx,x,themeY+4,bw,bh,15,active?'#a34b12':'#694731');
+        box(ctx,x,themeY,bw,bh,15,active?gradient(ctx,themeY,bh,'#ffed98','#ffb54b'):locked?'#ebdfd5':'#fffae8');
+        text(toy.name,x+bw/2,themeY+bh*.32,16);
+        text(active?'玩一次 ›':locked?'抓 '+toy.score+' 只解锁':'摆放 ›',x+bw/2,themeY+bh*.72,12,locked?'#764e38':'#235745');
+        tap(toy.id,x,themeY,bw,bh,()=>this.setToy(toy));
+      });
+      pill('styles','‹ 换装',left,bar,bw,()=>{this.playMode=false;this.notice='';});
+      pill('stow','收纳',mid-bw/2,bar,bw,()=>this.setToy(null));
+      pill('sprint','限时抓猫 ›',left+2*(bw+gap),bar,bw,()=>this.app.navigateTo('sprint',{replace:true}),true);
+      return;
     }
     const movable=!!company.sizes[this.slot];
     const hint=this.notice||(preview?'预览 · '+preview.name+(this.slot?' · 单买'+NAMES[this.slot]:' · 整套'):
@@ -339,16 +418,19 @@ class DecorPage extends BasePage {
     }else{
       const bw=(width-gap*2)/3;
       pill('slot',this.slot?NAMES[this.slot]+' ›':'选家具 ›',left,bar,bw,()=>{this.picker=true;});
-      pill('rotate',movable?'旋转 90°':'恢复布局',mid-bw/2,bar,bw,()=>{
-        if(!movable)this.change(company.defaults());
+      pill('rotate',movable?'旋转 90°':'猫咪玩具',mid-bw/2,bar,bw,()=>{
+        if(!movable)this.openToys();
         else this.rotate();
       });
       pill('cafe',this.guest?'去邀请':'茶水间 ›',left+2*(bw+gap),bar,bw,()=>this.goCafe(),true);
       if(this.picker){
         ctx.fillStyle='rgba(30,18,38,.32)';
         ctx.fillRect(0,0,w,h);
-        box(ctx,6,bar-123,w-12,h-bar+150,24,'#FFF2D9');
-        text('选择搭配部位',mid,bar-99,16);
+        box(ctx,6,bar-182,w-12,h-bar+210,24,'#FFF2D9');
+        text('布置工位',mid,bar-160,16);
+        pill('pick-reset','恢复布局',left,bar-131,bw,()=>{this.change(company.defaults());this.slot=null;});
+        pill('pick-toys','猫咪玩具',mid-bw/2,bar-131,bw,()=>this.openToys());
+        pill('pick-share','邀请参观',left+2*(bw+gap),bar-131,bw,()=>this.shareRoom(),true);
         [null,...SLOTS].forEach((slot,i)=>{
           pill('pick-'+i,NAMES[slot]||'整套',left+i%3*(bw+gap),bar-74+Math.floor(i/3)*50,bw,()=>{
             this.slot=slot;

@@ -1,3 +1,4 @@
+const playground=require('./playground');
 const {sizes}=require('./company');
 
 // Orthographic room camera. The floor extends past the viewport on every side.
@@ -19,6 +20,7 @@ function camera(w,h,angle,base){
 function blocked(room){
   const cells=new Set([18,19]);
   for(const [id,size] of Object.entries(sizes)){
+    if(id==='toy'&&!room.toy)continue;
     const [x,z,r]=room[id];
     const [w,d]=r%2?[size[1],size[0]]:size;
     for(let a=x;a<x+w;a++)for(let b=z;b<z+d;b++)cells.add(b*10+a);
@@ -58,12 +60,17 @@ class Visitor {
     this.route=[];
     this.clock=0;
     this.pause=1100;
+    this.playTime=null;
+    this.playIn=1800;
+    this.lift=0;
     this.x=this.cell%10+.5;
     this.z=Math.floor(this.cell/10)+.5;
   }
   call(cell){
     const route=paths(this.room,this.cell).find(p=>p[p.length-1]===cell);
     if(!route)return false;
+    this.headingToToy=false;
+    this.playIn=10000;
     // Finish the current step before following a new tap.
     const first=this.route[0];
     if(first!==undefined&&this.clock>0){
@@ -77,7 +84,30 @@ class Visitor {
     this.clock=0;
     return true;
   }
+  play(){
+    if(!this.room.toy||this.playTime!==null)return false;
+    const moving=this.route.length&&this.clock>0;
+    const route=playground.approach(paths(this.room,moving?this.route[0]:this.cell),this.room.toy);
+    if(!route)return false;
+    this.route=moving?route:route.slice(1);
+    this.headingToToy=true;
+    this.pause=0;
+    return true;
+  }
   tick(dt){
+    if(this.playTime!==null){playground.animate(this,dt);return;}
+    if(this.room.toy){
+      this.playIn-=dt;
+      if(!this.headingToToy&&this.playIn<=0){
+        this.playIn=10000;
+        this.play();
+      }
+      if(this.headingToToy&&!this.route.length){
+        this.headingToToy=false;
+        this.playTime=0;
+        return;
+      }
+    }
     if(this.pause>0){this.pause-=dt;return;}
     if(!this.route.length){
       const routes=paths(this.room,this.cell);

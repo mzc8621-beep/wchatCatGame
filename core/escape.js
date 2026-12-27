@@ -6,7 +6,16 @@ const levels=[
   ['护送文件',22,2,[6,8,11,13,18],[15,16,17,12,17,16],13,14],
   ['值班到点',20,4,[3,7,11,15,23],[5,6,1,2,1,6],13,null,9],
   ['最后的电梯',24,0,[6,8,16,18,21,9],[15,10,11,10,5,10],16,14,11],
-].map(([name,start,exit,walls,route,limit,file,hold=0],id)=>({id,name,start,exit,walls,route,limit,file,hold}));
+  ['交替闸机',22,2,[6,8,16,18,10,14],[0,1,2,3,4,3,2,1],10,null,0,[7,17]],
+  ['错峰通勤',20,4,[1,6,12,16,23],[8,7,2,3],12,14,0,[15,9]],
+  ['归档行动',2,22,[6,8,11,13,16,18],[10,5,0,1,0,5],14,24,0,[7,14,17]],
+  ['延迟打卡',24,0,[3,6,8,16,18],[10,11,12,7,12,11],14,null,11,[1,5,13,17]],
+  ['双闸脱身',20,4,[6,8,11,13,18],[10,15,16,17,12,17,16,15],16,0,12,[5,7,9,19]],
+].map(([name,start,exit,walls,route,limit,file,hold=0,gates=[]],id)=>({id,name,start,exit,walls,route,limit,file,hold,gates}));
+function closed(l,cell,turn){
+  const i=(l.gates||[]).indexOf(cell);
+  return i!==-1 && turn%2!==i%2;
+}
 const directions=[-5,5,-1,1];
 function initial(l){
   return {cat:l.start,boss:l.route[0],time:0,used:false,file:l.file==null,boxes:[],status:'playing'};
@@ -25,7 +34,7 @@ function turn(l,s,move){
   const step=dash?move/2:move;
   for(let i=0;i<(dash?2:1);i++){
     const cell=n.cat+step;
-    if(step&&!allowed(l,n,n.cat,cell))return null;
+    if(step&&(!allowed(l,n,n.cat,cell)||closed(l,cell,n.time)))return null;
     n.cat=cell;
     if(cell===n.boss)return {...n,status:'撞上主管'};
     if(cell===l.file)n.file=true;
@@ -60,4 +69,4 @@ function record(id,path){
   const frames=replay(levels[id],path);
   return !!frames&&frames[frames.length-1].status==='won'&&Storage.set('escape'+id,path);
 }
-module.exports={levels,directions,initial,turn,replay,best,record};
+module.exports={closed,levels,directions,initial,turn,replay,best,record};

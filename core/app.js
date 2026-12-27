@@ -22,6 +22,8 @@ const {
 } = require('./audio');
 
 const routes = {
+  visit:require('../pages/visit'),
+  sprint:require('../pages/sprint'),
   boss:require('../pages/boss'),
   season:require('../pages/season'),
   studio:require('../pages/studio'),
@@ -104,6 +106,7 @@ class App {
 
   openLaunchOrHome() {
     const launch = this.readLaunchQuery();
+    if (launch.room) return this.navigateTo('visit',{replace:true,query:{room:launch.room}});
     if (launch.season === 'move') return this.navigateTo('season',{replace:true});
     if (launch.endless === '1') return this.navigateTo('endless', { replace:true });
     const route = this.resolveChallenge(launch);
@@ -122,8 +125,17 @@ class App {
   }
 
   handleShowQuery(query) {
-    if (!query || (!query.seed && !query.levelId && query.endless !== '1' && query.season !== 'move')) return;
+    if (!query || (!query.room && !query.seed && !query.levelId && query.endless !== '1' && query.season !== 'move')) return;
     if (!this.currentPage || this.pageStack[0] && this.pageStack[0].routeName === 'loading') return;
+    if (query.room) {
+      if (this.currentPage instanceof routes.visit && this.currentPage.query.room===query.room)return;
+      if (!require('./room-card').parse(query.room)) {
+        if (wx.showToast)wx.showToast({title:'这张工位卡片无法打开',icon:'none'});
+        return;
+      }
+      if(this.currentPage.persistMatch)this.currentPage.persistMatch();
+      return this.navigateTo('visit',{replace:true,query:{room:query.room}});
+    }
     if (query.endless === '1' || query.season === 'move') {
       if (this.currentPage.persistMatch) this.currentPage.persistMatch();
       return this.navigateTo(query.season==='move'?'season':'endless', { replace:true });
@@ -229,7 +241,7 @@ class App {
     if (routeName === 'arcade' || routeName === 'endless' || routeName === 'home' || routeName === 'levels' || routeName === 'cafe' || routeName === 'book' || routeName === 'result' || routeName === 'rank' || routeName === 'achievements' || routeName === 'loading') {
       playBgm('home');
     }
-    if (routeName === 'game' || routeName === 'boss') playBgm(query.mode === 'daily' ? 'daily' : 'game');
+    if (routeName === 'game' || routeName === 'boss' || routeName === 'sprint') playBgm(query.mode === 'daily' ? 'daily' : 'game');
     this.render();
     this.syncLoop();
   }

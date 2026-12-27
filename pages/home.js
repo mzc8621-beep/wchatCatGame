@@ -88,7 +88,7 @@ class HomePage extends BasePage {
       this.room=company.load(index);
       this.crowned=require("../core/boss").progress().crowned;
       this.slots=readDecor().slots;
-      this.residents=life.residents();
+      this.residents=life.residents(index);
       this.visitor=new Visitor(this.room);
       this.roomClock=0;
       this.roomTick=Date.now();
@@ -335,6 +335,7 @@ class HomePage extends BasePage {
         if(i>=this.residents.length)break;
         const target={name,x:-100,y:-100,w:56,h:56,onTap:()=>{
           this.noteText=life.greet(this.residents[i]);
+          this.reactionBond=life.bond(this.residents[i]);
           this.coins=readCoins();
           this.noteUntil=Date.now()+1700;
           this.reaction=name;
@@ -654,7 +655,7 @@ class HomePage extends BasePage {
     cam.dark=life.darkRoom(this.slots,this.room);
     cam.crowned=this.crowned;
     life.populate(cam,this.roomImages,this.residents,0,this.visitor,this.roomClock,
-      !this.reducedMotion&&this.roomClock<this.reactionUntil?this.reaction:null);
+      !this.reducedMotion&&this.roomClock<this.reactionUntil?this.reaction:null,this.reactionBond);
     const points=drawOffice(ctx,{x:0,y:0,w,h,camera:cam},this.slots,angle,this.room,{sleep:false});
     if(cam.dark){
       ctx.fillStyle='rgba(33,26,88,.24)';

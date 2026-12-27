@@ -34,3 +34,7 @@ assert.equal(game.turn(l,{...s,boxes:[15,21]},0).status,'无路可走');
 assert(!game.turn(l,{...s,used:true},2));
 assert.equal(game.turn(l,{...s,cat:11},0).status,'巡逻被抓');
 assert.equal(game.turn(l,{...s,time:l.limit-1},0).status,'下班超时');
+const gates=game.levels[5];
+assert(!game.turn(gates,{...game.initial(gates),cat:12},-5));
+assert(game.turn(gates,{...game.initial(gates),cat:12,time:1},-5));
+assert(!game.turn(gates,{...game.initial(gates),cat:12},-10));

@@ -1,11 +1,11 @@
 {
   "name": "dont-let-cats-leave-work",
-  "version": "2.0.0",
+  "version": "3.0.0",
   "private": true,
-  "description": "别让猫猫下班 · 猫王挑战",
+  "description": "别让猫猫下班 · 猫咪乐园",
   "scripts": {
     "check": "node scripts/check.js",
-    "test": "node scripts/test_engine.js && node scripts/test_match_layout.js && node scripts/test_daily_shift.js && node scripts/test_review.js && node scripts/test_night.js && node scripts/test_cafe.js && node scripts/test_duel.js && node scripts/test_rank.js && node scripts/test_result.js && node scripts/test_shop.js && node scripts/test_collection.js && node scripts/test_checkin.js && node scripts/test_office.js && node scripts/test_puzzles.js && node scripts/test_endless.js && node scripts/test_stories.js && node scripts/test_company.js && node scripts/test_weekly.js && node scripts/test_escape.js && node scripts/test_studio.js && node scripts/test_season.js && node scripts/test_home_modes.js && node scripts/test_room.js && node scripts/test_boss.js",
+    "test": "node scripts/test_engine.js && node scripts/test_match_layout.js && node scripts/test_daily_shift.js && node scripts/test_review.js && node scripts/test_night.js && node scripts/test_cafe.js && node scripts/test_duel.js && node scripts/test_rank.js && node scripts/test_result.js && node scripts/test_shop.js && node scripts/test_collection.js && node scripts/test_checkin.js && node scripts/test_office.js && node scripts/test_puzzles.js && node scripts/test_endless.js && node scripts/test_stories.js && node scripts/test_company.js && node scripts/test_weekly.js && node scripts/test_escape.js && node scripts/test_studio.js && node scripts/test_season.js && node scripts/test_home_modes.js && node scripts/test_room.js && node scripts/test_boss.js && node scripts/test_sprint.js && node scripts/test_playground.js",
     "audit:daily": "node scripts/test_daily_shift.js 90",
     "audit:endless": "node scripts/test_endless.js 100",
     "audit": "node scripts/audit_levels.js",

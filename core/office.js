@@ -28,11 +28,12 @@ function drawOffice(ctx, frame, slots, angle, layout, guests) {
     if(transform) {
       const [name,cx,cz]=transform;
       const [px,pz,turns]=layout[name];
-      const w=name==='desk'?7:3;
+      const w=name==='desk'?7:name==='toy'?2:3;
+      const d=name==='toy'?2:3;
       x-=cx;z-=cz;
       for(let i=0;i<turns;i++) [x,z]=[-z,x];
-      x+=px+(turns%2?3:w)/2;
-      z+=pz+(turns%2?w:3)/2;
+      x+=px+(turns%2?d:w)/2;
+      z+=pz+(turns%2?w:d)/2;
     }
     return [ox + (x*c-z*s)*scale, oy + ((x*s+z*c)*rise-h*up)*scale];
   }
@@ -277,7 +278,8 @@ function drawOffice(ctx, frame, slots, angle, layout, guests) {
   }
   if(cam&&cam.grid){
     const [x,z,r]=layout[cam.grid];
-    const w=cam.grid==='desk'&&r%2===0?7:3,d=cam.grid==='desk'&&r%2?7:3;
+    const w=cam.grid==='toy'?2:cam.grid==='desk'&&r%2===0?7:3;
+    const d=cam.grid==='toy'?2:cam.grid==='desk'&&r%2?7:3;
     for(let a=0;a<10;a++)for(let b=0;b<8;b++){
       const on=a>=x&&a<x+w&&b>=z&&b<z+d;
       face([[a,b,.13],[a+.94,b,.13],[a+.94,b+.94,.13],[a,b+.94,.13]],
@@ -426,9 +428,16 @@ function drawOffice(ctx, frame, slots, angle, layout, guests) {
   ctx.restore();
   }
   const parts=[['desk',5,1.7,3.4,drawDesk],['chair',4.25,4.5,2,drawChair],['bed',8.3,5.65,1,drawBed]];
+  if(layout&&layout.toy){
+    const toys=require('./playground');
+    parts.push(['toy',0,0,toys.toyFor(layout.play).height*.6+.4,()=>{
+      toys.drawToy(layout.play,bed,{face,block,ball,oval});
+    }]);
+  }
   function depth([name,x,z]){
     if(layout && name!=='visitor') {
       const [a,b,r]=layout[name];
+      if(name==='toy')return (a+1)*s+(b+1)*c;
       x=a+1.5+(name==='desk'&&r%2===0?2:0);
       z=b+1.5+(name==='desk'&&r%2===1?2:0);
     }
@@ -448,12 +457,15 @@ function drawOffice(ctx, frame, slots, angle, layout, guests) {
   }
   if(cam&&cam.cat){
     const cat=cam.cat;
-    parts.push(['visitor',cat.x,cat.z,0,()=>{
-      const [x,y]=project(cat.x,cat.z,.14);
+    const playing=cat.playTime!=null;
+    const toy=layout.toy;
+    parts.push(['visitor',playing?toy[0]+1:cat.x,playing?toy[1]+1.01:cat.z,0,()=>{
+      const [x,y]=project(cat.x,cat.z,.14+(cat.lift||0));
       const size=scale*2.55;
-      oval(cat.x,cat.z,.11,.87,.53,shadow);
+      if(!playing)oval(cat.x,cat.z,.11,.87,.53,shadow);
+      else if(!cat.jumping)oval(cat.x,cat.z,cat.lift+.02,.78,.45,shadow);
       ctx.save();
-      ctx.translate(x,y);
+      ctx.translate(x,playing?y+size*.12:y);
       if(cat.left)ctx.scale(-1,1);
       ctx.drawImage(cam.sprite,-size/2,-size,size,size);
       ctx.restore();
@@ -461,12 +473,31 @@ function drawOffice(ctx, frame, slots, angle, layout, guests) {
     }]);
   }
   if(layout)parts.sort((a,b)=>depth(a)-depth(b));
+  let crateFront;
   for(const part of parts){
     const [name,x,z,h,draw]=part;
     if(layout&&name!=='visitor')transform=part;
     points[name]=project(x,z,h);
     draw();
     transform=null;
+    if(name==='toy'&&layout.play==='crate'){
+      const [a,b]=layout.toy;
+      const front=()=>{
+        block(a+.04,b+1.73,.15,1.92,.12,1.06,bed.top);
+        block(a+.04,b+1.86,1.11,1.92,.08,.14,bed.light);
+        oval(a+1,b+1.88,.53,.22,.17,bed.timber,'wall');
+        for(let i=-1;i<=1;i++)oval(a+1+i*.19,b+1.89,.82-.05*Math.abs(i),.075,.09,bed.timber,'wall');
+      };
+      if(cam&&cam.cat&&cam.cat.playTime!=null)crateFront=front;
+      else front();
+    }else if(name==='visitor'&&crateFront&&h===0){
+      crateFront();crateFront=null;
+    }
+  }
+  if(cam&&cam.heart&&points[cam.target]){
+    const [x,y]=points[cam.target];
+    const d=scale*.65;
+    ctx.drawImage(cam.heart,x+d*.35,y-1.84*d+.12*d*Math.sin(time*9),d,d);
   }
   return points;
 }

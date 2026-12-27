@@ -40,7 +40,7 @@ for (const [w,h,top,bottom] of [[320,568,20,568],[375,667,20,667],[390,844,47,81
   const hub = new Arcade(app);
   hub.onResize();
   hub.render(ctx);
-  for (const [i,route] of ['home','endless','escape','weekly','studio','season','boss'].entries()) {
+  for (const [i,route] of ['home','sprint','endless','boss','escape','weekly','season','studio'].entries()) {
     hub.touchables[i].onTap();
     assert.equal(app.route,route);
     if (route==='weekly'||route==='endless') {

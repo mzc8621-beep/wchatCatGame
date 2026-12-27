@@ -7,30 +7,46 @@ const {PEOPLE} = require('../data/cafe');
 
 const sprites = {orange:'orange', black:'flash', milk:'milk', snow:'rice', tiger:'tiger'};
 
-function residents() {
+function residents(room) {
   const codex=readCodex();
-  return Object.keys(sprites).filter(id=>id==='orange'||codex[id]).map(id=>sprites[id]);
+  const list=Object.keys(sprites).filter(id=>id==='orange'||codex[id]).map(id=>sprites[id]);
+  const i=list.indexOf(Storage.get('companion'+room));
+  return i>0?list.slice(i).concat(list.slice(0,i)):list;
 }
 
 async function loadResidents(list) {
-  const files={};
+  const files={heart:MATCH_MOTION_PATHS.fx_heart};
   for (const [key,path] of Object.entries(MATCH_MOTION_PATHS)){
-    if(list.includes(key.split('_')[0]) && /_(walk_|breath_|sleepy$|wave$|look$)/.test(key)) files[key]=path;
+    if(list.includes(key.split('_')[0]) && /_(walk_|breath_|sleepy$|wave$|look$|jump$|near$|skill_)/.test(key)) files[key]=path;
   }
   await ensurePacks(['anim','cats']);
   return loadImages(files);
 }
 
-function populate(cam, images, list, index, cat, clock, reaction) {
+function bond(key){
+  const id=Object.keys(sprites).find(k=>sprites[k]===key);
+  return require('./cafe').readCafe().bonds[id]||0;
+}
+
+function populate(cam, images, list, index, cat, clock, reaction, points=0) {
   cam.clock=clock;
   const walking=cat.route.length>0;
   const pose=walking?'walk':'breath';
   const frame=1+Math.floor(clock/(walking?85:370))%(walking?8:6);
   const key=i=>list[(index+i)%list.length];
-  cam.sprite=images[key(0)+'_'+(reaction==='cat'?'wave':pose+'_'+frame)];
+  const greeting=points>=12?'skill_'+(1+Math.floor(clock/230)%4):points>=6?'near':'wave';
+  if(reaction&&points>=2){
+    cam.heart=images.heart;
+    cam.target=reaction;
+  }
+  cam.sprite=images[key(0)+'_'+(reaction==='cat'?greeting:pose+'_'+frame)];
+  if(cat.playTime!=null){
+    const action=cat.jumping?'jump':cat.room.play==='crate'?'look':'wave';
+    cam.sprite=images[key(0)+'_'+action]||cam.sprite;
+  }
   if(cam.sprite)cam.cat=cat;
-  if(list.length>1)cam.napper=images[key(1)+(reaction==='napper'?'_wave':'_sleepy')];
-  if(list.length>2)cam.helper=images[key(2)+(reaction==='helper'?'_wave':'_look')];
+  if(list.length>1)cam.napper=images[key(1)+(reaction==='napper'?'_'+greeting:'_sleepy')];
+  if(list.length>2)cam.helper=images[key(2)+(reaction==='helper'?'_'+greeting:'_look')];
 }
 
 function darkRoom(slots,room){
@@ -51,4 +67,4 @@ function pinned(count){
   return Number.isInteger(index)&&index>=0&&index<count?index:-1;
 }
 
-module.exports={residents,loadResidents,populate,darkRoom,greet,pinned};
+module.exports={bond,residents,loadResidents,populate,darkRoom,greet,pinned};

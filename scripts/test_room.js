@@ -32,8 +32,8 @@ for(const [width,height,top,bottom] of [[320,568,20,568],[375,667,20,667],[390,8
     const event=at(b.x+b.w/2,b.y+b.h/2);
     p.onTouchStart(event);p.onTouchEnd(event);
   }
-  const drag=(dx,dz,cancel=false)=>{
-    const t=p.hotspots.find(b=>b.slot==='chair');
+  const drag=(dx,dz,cancel=false,slot='chair')=>{
+    const t=p.hotspots.find(b=>b.slot===slot);
     const x=t.x+t.w/2,y=t.y+t.h/2;
     const c=Math.cos(p.angle),s=Math.sin(p.angle);
     const end=at(x+(dx*c-dz*s)*p.cam.scale,y+(dx*s+dz*c)*p.cam.scale*p.cam.rise);
@@ -51,7 +51,16 @@ for(const [width,height,top,bottom] of [[320,568,20,568],[375,667,20,667],[390,8
   tap('undo');tap('undo');
   assert.deepEqual(company.load(0),room);
   tap('slot');tap('pick-5');assert.equal(p.slot,'bed');
-  tap('lighting');assert(company.load(0).night);
+  tap('slot');tap('pick-toys');tap('crate');
+  assert.deepEqual(company.load(0).toy,[1,4,0]);
+  drag(2,0,false,'toy'); // The chair blocks this position.
+  assert.deepEqual(company.load(0).toy,[1,4,0]);
+  drag(0,1,false,'toy');
+  assert.deepEqual(company.load(0).toy,[1,5,0]);
+  tap('stow');assert.deepEqual(company.load(0),room);
+  tap('undo');assert.deepEqual(company.load(0).toy,[1,5,0]);
+  tap('undo');assert.deepEqual(company.load(0).toy,[1,4,0]);
+  tap('styles');tap('lighting');assert(company.load(0).night);
   assert.deepEqual(company.load(1),room);
 }
 console.log('Room paths, drag, cancel, collision, rotation, undo, picker and persistence passed');
