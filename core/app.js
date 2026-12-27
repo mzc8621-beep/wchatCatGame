@@ -31,6 +31,7 @@ const routes = {
   arcade:require('../pages/arcade'),
   escape:require('../pages/escape'),
   weekly:require('../pages/weekly'),
+  team:require('../pages/team'),
   owner:require('../pages/owner'),
   street:require("../pages/street"),
   company:require('../pages/company'),

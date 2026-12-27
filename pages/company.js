@@ -84,7 +84,7 @@ class Company extends CollectionPage {
         this.text(ctx,open?'进入 ›':company.levels[i]+' 级开放',left+width-15,top+step/2-3,14,open?'#954817':'#B2D4D4','right');
         if(open)this.addTouchable({x:left,y:top,w:width,h:step-4,onTap:()=>{this.goRoom(i);}});
       });
-      row(['猫街共建 ›','返回布置'],[()=>this.app.navigateTo('street',{replace:true,query:{room:this.index}}),()=>this.goRoom(this.index)],y,0);
+      row(['岗位分工','猫街共建 ›','返回布置'],[()=>this.app.navigateTo('team',{replace:true,query:{room:this.index}}),()=>this.app.navigateTo('street',{replace:true,query:{room:this.index}}),()=>this.goRoom(this.index)],y,0);
       return;
     }
     const frame={x:left,y:nav+48,w:width,h:y-224-nav};

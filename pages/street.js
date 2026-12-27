@@ -32,6 +32,8 @@ class Street extends CollectionPage{
     const {active:a,built,show}=this.s;
     const n=built.filter(Boolean).length,i=this.i,shop=street.shops[i];
     const open=built[i],busy=a&&a.i===i,done=busy&&a.n===shop.cost;
+    const engineer=this.s.jobs?.[0]?1:0;
+    const rating=this.s.jobs?.[2]?3:2;
     const guest=this.s.queue?.[i],points=this.s.points?.[i]||0;
     const p=PEOPLE.find(t=>t.id===(guest?.cat||open||(busy&&a.cat)))||this.team[this.who];
     const button=(name,label,x,y,b,h,fill,ink,tap)=>{
@@ -79,19 +81,19 @@ class Street extends CollectionPage{
       box(ctx,x,body+ch*.55,b,7,4,'#E4CDA4');
       if(a.n)box(ctx,x,body+ch*.55,b*a.n/shop.cost,7,4,'#24AC90');
     }
-    const info=guest?street.menus[i][2+guest.answer]:open?'店铺 Lv.'+street.grade(points)+' · 口碑 '+points:busy?'建设进度 '+a.n+' / '+shop.cost:a?'请先完成'+street.shops[a.i].name:'开工奖励 +'+p.bonus+' 点';
+    const info=guest?street.menus[i][2+guest.answer]:open?'店铺 Lv.'+street.grade(points)+' · 口碑 '+points:busy?'建设进度 '+a.n+' / '+shop.cost:a?'请先完成'+street.shops[a.i].name:'开工奖励 +'+(p.bonus+engineer)+' 点';
     this.text(ctx,info,cx,body+ch*.45,small?14:16,'#156864');
-    const detail=guest?'接待 +10 老板经验 · 合心意口碑 +2':open?(points>=6?'已解锁专属店铺摆件':shop.line):pick?'亲密度 ≥ 6 '+(p.bond?'✓':'')+'   '+styles[p.style]+slots[p.slot]+' '+(p.match?'✓':'')+'  各 +1':
+    const detail=guest?'接待 +10 老板经验 · 合心意口碑 +'+rating:open?(points>=6?'已解锁专属店铺摆件':shop.line):pick?'亲密度 ≥ 6 '+(p.bond?'✓':'')+'   '+styles[p.style]+slots[p.slot]+' '+(p.match?'✓':'')+'  各 +1':
       done?'准备就绪，等你来剪彩！':'主线每得一星 +1 点，重玩也算';
     this.text(ctx,detail,mid,body+ch*.72,small?13:15,'#704731');
-    this.text(ctx,this.notice||(guest?'选一种商品招待顾客':open?'主线获胜迎客 · 口碑 2 / 6 升级':pick?'主线每得一星 +1 点，重玩也算':busy?'开工后由店长全程负责':'一次可建设一家店'),mid,body+ch*.9,small?12:14,this.notice?'#A43523':'#735845');
+    this.text(ctx,this.notice||(guest?'选一种商品招待顾客':open?'主线获胜迎客 · 口碑 2 / 6 升级':pick?(engineer?'含工程师 +1 · 主线每星 +1':'主线每得一星 +1 点，重玩也算'):busy?'开工后由店长全程负责':'一次可建设一家店'),mid,body+ch*.9,small?12:14,this.notice?'#A43523':'#735845');
     const main=(label,tap)=>button('main',label,left,action,width,48,'#FFCB6A','#5A321B',tap);
     if(guest){
       street.menus[i].slice(0,2).forEach((name,j)=>{
         button('serve'+j,name,left+j*width*.51,action,width*.49,48,'#FFCB6A','#5A321B',()=>{
           const ok=street.serve(i,j,this.s.sales[i]);
           this.save(ok,i);
-          if(ok)this.notice=(j===guest.answer?'很合心意！口碑 +2':'谢谢款待！口碑 +1')+' · 经验 +10';
+          if(ok)this.notice=(j===guest.answer?'很合心意！口碑 +'+rating:'谢谢款待！口碑 +1')+' · 经验 +10';
         });
       });
     }else if(open){

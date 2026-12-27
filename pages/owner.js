@@ -51,7 +51,10 @@ class OwnerPage extends CollectionPage{
       const step=(width+6)/labels.length;
       labels.forEach((label,i)=>btn(key+i,label,left+i*step,top,step-6,44,i===sel,()=>{this.notice='';fn(i);}));
     };
-    row(['履历','衣柜','管理'],y,'tab',this.tab,i=>{this.tab=i;});
+    row(['履历','衣柜','管理','分工'],y,'tab',this.tab,i=>{
+      if(i===3)this.app.navigateTo('team',{replace:true,query:{owner:true}});
+      else this.tab=i;
+    });
     const top=y+53,end=nav+space-34,body=end-top;
     if(!this.tab){
       box(ctx,left,top,width,body,20,cream);

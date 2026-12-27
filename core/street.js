@@ -3,6 +3,11 @@ const {PEOPLE}=require('../data/cafe');
 const {available,readCafe}=require('./cafe');
 const {readDecor}=require('./decor');
 
+const jobs=[
+  {name:'工程师',level:1,desc:'新店开工进度 +1'},
+  {name:'招客员',level:5,desc:'主线获胜多邀一位顾客'},
+  {name:'品控员',level:10,desc:'选对商品再加 1 口碑'},
+];
 const shops=[
   ['面包坊',4,'#EA7750','第一炉猫爪面包出炉啦！'],
   ['花房',6,'#37A88A','窗台的猫薄荷冒出了新芽。'],
@@ -36,7 +41,11 @@ function read(){
     const t=raw.queue?.[i];
     return id&&t&&[0,1].includes(t.answer)&&PEOPLE.some(p=>p.id===t.cat)?t:null;
   });
-  return {built,active,show:raw.show!==false,sales:values('sales'),points:values('points'),queue};
+  const assigned=jobs.map((_,i)=>{
+    const id=raw.jobs?.[i];
+    return Array.isArray(raw.jobs)&&raw.jobs.indexOf(id)===i&&PEOPLE.some(p=>p.id===id)?id:null;
+  });
+  return {jobs:assigned,built,active,show:raw.show!==false,sales:values('sales'),points:values('points'),queue};
 }
 function state(){
   try{return read();}catch(_){return {built:[],show:false,error:true};}
@@ -53,11 +62,20 @@ function change(fn){
   if(s.error||!fn(s))return false;
   return Storage.set('street',s);
 }
+function assign(i,id){
+  if(!Number.isInteger(i)||!jobs[i]||require('./owner').profile().level<jobs[i].level)return false;
+  if(id!==null&&!available(id))return false;
+  return change(s=>{
+    if(id!==null&&s.jobs.includes(id))return false;
+    s.jobs[i]=id;
+    return true;
+  });
+}
 function start(i,cat){
   const p=team().find(t=>t.id===cat);
   return change(s=>{
     if(s.active||!Number.isInteger(i)||!shops[i]||s.built[i]||!p)return false;
-    s.active={i,cat,n:p.bonus};
+    s.active={i,cat,n:p.bonus+(s.jobs[0]?1:0)};
     return true;
   });
 }
@@ -67,10 +85,11 @@ function win(stars){
   const saved=change(s=>{
     const a=s.active;
     const empty=shops.filter(t=>s.built[t.i]&&!s.queue[t.i]);
-    if(empty.length){
-      const j=empty[Math.floor(Math.random()*empty.length)].i;
+    const count=Math.min(empty.length,s.jobs[1]?2:1);
+    for(let k=0;k<count;k++){
+      const j=empty.splice(Math.floor(Math.random()*empty.length),1)[0].i;
       s.queue[j]=ticket();
-      message=shops[j].name+'有顾客到店';
+      message=count===2?'两家店有顾客到访':shops[j].name+'有顾客到店';
     }
     if(!a)return !!message;
     const shop=shops[a.i];
@@ -100,9 +119,9 @@ function serve(i,choice,expectedSales){
     const t=s.queue[i];
     if(!Number.isInteger(i)||!t||![0,1].includes(choice)||expectedSales!==s.sales[i])return false;
     s.sales[i]++;
-    s.points[i]+=t.answer===choice?2:1;
+    s.points[i]+=t.answer===choice?(s.jobs[2]?3:2):1;
     s.queue[i]=null;
     return true;
   });
 }
-module.exports={grade,menus,serve,shops,state,team,start,win,open,toggle,display};
+module.exports={jobs,assign,grade,menus,serve,shops,state,team,start,win,open,toggle,display};
