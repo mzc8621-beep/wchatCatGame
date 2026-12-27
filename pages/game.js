@@ -14,7 +14,7 @@ const { loadImages } = require('../core/assets');
 const { MATCH_ASSET_PATHS, CAT_SPRITE_KEY, FURNITURE_KEYS } = require('../data/match-assets');
 const { KIT_ASSET_PATHS } = require('../data/kit-assets');
 const { LEVEL_ASSET_PATHS } = require('../data/level-assets');
-const { computeMatchLayout, cellFromPoint } = require('../core/match-layout');
+const { computeMatchLayout, cellFromPoint, rectsOverlap } = require('../core/match-layout');
 const {
   MATCH_MOTION_PATHS,
   WALK_FRAMES,
@@ -41,6 +41,10 @@ const SPRINT_CELL_MS = 152;
 const BLINK_MS = 95;
 const FLASH_SKILL_MS = [160, 90, 100, 130];
 const FLASH_SKILL_TOTAL = FLASH_SKILL_MS.reduce((sum, item) => sum + item, 0);
+
+function orderRadius(cell) {
+  return Math.max(9, Math.min(13, cell * 0.22));
+}
 
 function easeMove(t) {
   if (t <= 0) return 0;
@@ -1847,7 +1851,7 @@ class GamePage extends BasePage {
   }
 
   drawOrderBadge(ctx, x, y, cell, value) {
-    const r = Math.max(9, Math.min(13, cell * 0.22));
+    const r = orderRadius(cell);
     ctx.save();
     ctx.fillStyle = '#FFF8EE';
     ctx.beginPath();
@@ -2148,6 +2152,9 @@ class GamePage extends BasePage {
       ctx.restore();
     });
 
+    const speakers = [];
+    const occupied = this.engine.cats.some(cat => cat.taunt) ? [] : null;
+    const reach = cell * 0.36 + orderRadius(cell) + 1;
     const order = this.engine.sortCats(this.engine.cats.filter((cat) => !cat.escaped && cat.type !== 'tiger' && cat.type !== 'snow'))
       .concat(this.engine.sortCats(this.engine.cats.filter((cat) => cat.type === 'tiger' && !cat.escaped)))
       .concat(this.engine.sortCats(this.engine.cats.filter((cat) => cat.type === 'snow' && !cat.escaped)));
@@ -2157,6 +2164,8 @@ class GamePage extends BasePage {
       const cx = boardX + vis.col * cell + cell / 2;
       const cy = boardY + vis.row * cell + cell / 2;
       this.drawCat(ctx, cx, cy, cell, cat, vis);
+      if (occupied) occupied.push({ x: cx - reach, y: cy - reach, w: 2 * reach, h: reach + cell * 0.46 });
+      if (cat.taunt) speakers.push({ cx, cy, text: cat.taunt });
       if (vis.brewUntil > Date.now() && this.images.coffee_tool) {
         this.drawCentered(ctx, this.images.coffee_tool, cx - cell*.29, cy - cell*.36, cell*.42);
       }
@@ -2165,6 +2174,7 @@ class GamePage extends BasePage {
         this.drawOrderBadge(ctx, cx + cell * 0.34, cy - cell * 0.36, cell, index + 1);
       }
     }
+    for (const speaker of speakers) this.drawBubble(ctx, speaker, occupied);
     ctx.restore();
   }
 
@@ -2358,11 +2368,6 @@ class GamePage extends BasePage {
     if (vis.pose === 'follow') {
       this.drawCentered(ctx, this.images.fx_paws, x, y + cell * 0.28, cell * 0.26);
     }
-
-    if (cat.taunt) {
-      const meta = CAT_ROSTER[cat.type] || CAT_ROSTER.orange;
-      this.drawBubble(ctx, x, y - cell * 0.72, cell * 0.28, cat.taunt, meta);
-    }
   }
 
   drawCentered(ctx, image, cx, cy, size) {
@@ -2450,19 +2455,34 @@ class GamePage extends BasePage {
     ctx.restore();
   }
 
-  drawBubble(ctx, centerX, centerY, r, text, meta) {
+  drawBubble(ctx, { cx, cy, text }, occupied) {
+    const { w, cell, boardFrame, compact } = this.layout;
+    const size = compact ? 13 : 14;
+    const h = size + 16;
     ctx.save();
-    ctx.font = `${Math.max(11, Math.floor(r * 0.42))}px sans-serif`;
-    const metrics = ctx.measureText(text);
-    const bw = Math.min(metrics.width + 20, 180);
-    const bh = 28;
-    const x = centerX - bw / 2;
-    const y = centerY - bh / 2;
-    this.drawPanel(ctx, { x, y, w: bw, h: bh, radius: 12 });
-    this.drawText(ctx, text, centerX, y + bh / 2, {
-      size: Math.max(11, Math.floor(r * 0.4)),
-      color: meta.textColor || '#603D32',
-    });
+    ctx.font = `bold ${size}px sans-serif`;
+    const width = Math.min(w - 16, Math.ceil(ctx.measureText(text).width) + 20);
+    const left = Math.max(8, Math.min(w - 8 - width, Math.round(cx - width / 2)));
+    // Reserve the numbered badge and keep the speech inside the play area.
+    const offset = cell * 0.36 + orderRadius(cell) + 6;
+    const above = Math.floor(cy - offset - h);
+    const below = Math.ceil(cy + cell * 0.46 + 5);
+    const middle = Math.round(cy - h / 2);
+    for (const [x, y] of [[left, above], [left, below],
+      [Math.ceil(cx + offset), middle], [Math.floor(cx - offset - width), middle]]) {
+      if (x < 8 || x + width > w - 8) continue;
+      const rect = { x, y, w: width, h };
+      if (y < boardFrame.y || y + h > boardFrame.y + boardFrame.h) continue;
+      if (occupied.some(other => rectsOverlap(rect, other, 3))) continue;
+      occupied.push(rect);
+      this.drawPanel(ctx, { ...rect, radius: 12, fill: '#FFFDF6', border: '#B77A49' });
+      // The speech panel is always light, even for cats with dark coats.
+      ctx.fillStyle = '#40261D';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(text, x + width / 2, y + h / 2, width - 18);
+      break;
+    }
     ctx.restore();
   }
 }

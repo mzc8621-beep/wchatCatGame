@@ -100,3 +100,48 @@ screens.forEach((screen) => {
 });
 
 console.log(`match layout tests passed: ${passed}`);
+
+const GamePage = require('../pages/game');
+const cats = require('../data/cats');
+const longest = Object.values(cats).flatMap(cat => Object.values(cat.catchphrases).flat())
+  .reduce((a, b) => a.length > b.length ? a : b);
+const page = new GamePage({});
+let bubbles = 0;
+const ctx = {
+  save() {}, restore() {},
+  measureText(text) { return { width: text.length * parseInt(this.font.split(' ')[1], 10) }; },
+  fillText(text, x, y, width) {
+    assert(/^bold 1[34]px/.test(this.font), '猫咪台词字号过小');
+    assert(this.fillStyle === '#40261D', '浅底气泡需要深色字');
+    assert(this.measureText(text).width <= width, '台词被压缩');
+    bubbles++;
+  },
+};
+page.drawPanel = (_, panel) => {
+  assert(panel.fill === '#FFFDF6', '气泡底色应与文字对比鲜明');
+  assert(panel.x >= 8 && panel.x + panel.w <= page.layout.w - 8, '气泡被屏幕截断');
+};
+for (const info of screens) {
+  for (const board of boards) {
+    for (const skillVisible of [false, true]) {
+      page.layout = computeMatchLayout({ info, ...board, skillVisible });
+      const { boardX, boardY, boardW, boardH, cell } = page.layout;
+      for (const cx of [boardX + cell / 2, boardX + boardW - cell / 2]) {
+        for (const cy of [boardY + cell / 2, boardY + boardH - cell / 2]) {
+          const occupied = [];
+          page.drawBubble(ctx, { cx, cy, text: longest }, occupied);
+          assert(occupied.length === 1, '棋盘角落台词消失');
+        }
+      }
+      const cx = boardX + boardW / 2, cy = boardY + boardH / 2;
+      const occupied = [];
+      page.drawBubble(ctx, { cx, cy, text: '还不动手？' }, occupied);
+      const radius = Math.max(9, Math.min(13, cell * 0.22));
+      assert(occupied[0].y + occupied[0].h < cy - cell * 0.36 - radius, '气泡压住行动顺序');
+      page.drawBubble(ctx, { cx: cx + cell, cy, text: '怎么还没下班？' }, occupied);
+      assert(occupied.length === 2 && !rectsOverlap(...occupied, 3), '相邻猫咪气泡重叠');
+    }
+  }
+}
+assert(bubbles === screens.length * boards.length * 2 * 6, '台词未完整绘制');
+console.log('Speech bubble checks passed:', bubbles);
