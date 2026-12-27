@@ -234,7 +234,7 @@ function drawOffice(ctx, frame, slots, angle, layout, guests) {
   if(cam&&cam.street){
     require('./street-art')((vertices,color)=>{
       face(vertices.map(([x,y])=>[3.56+x*2.88/300,.55,5.9-y*1.77/125]),color);
-    },cam.street);
+    },cam.street,null,cam.owner?.headquarters);
   }
   if(night) {
     for(let i=0;i<12;i++) {

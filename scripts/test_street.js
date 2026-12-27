@@ -81,3 +81,52 @@ for(const mode of ['trial','challenge','campaign','campaign']){
   assert.equal(!!page.streetNote,mode==='campaign');
 }
 console.log('Campaign wins advance once, replay counts, trial and duel excluded');
+
+// A v4.3 save with a waiting customer must survive the new invitation flow.
+const previous={built:['mint'],jobs:['orange',null,null],sales:[1],points:[2],queue:[{cat:'black',answer:1}],show:false};
+storage.cat_game_street=previous;
+assert.equal(street.state().style,0);
+assert(!street.applyStyle(1));
+assert(!street.invite(0,0));
+assert.deepEqual(street.state().queue[0],previous.queue[0]);
+assert(street.serve(0,1,1));
+assert(street.invite(0,0));
+assert(!street.invite(0,1));
+assert(street.win(3));
+assert.equal(street.state().queue[0].cat,'black');
+assert(street.serve(0,1,2));
+assert.equal(street.state().pending[0],0);
+assert.equal(street.finished(street.state()),0);
+assert(street.win(1));
+fail=true;
+assert(!street.serve(0,0,3));
+fail=false;
+assert(street.serve(0,0,3));
+assert(!street.serve(0,0,3));
+assert.equal(street.state().show,false);
+assert.equal(street.state().jobs[0],'orange');
+assert(street.applyStyle(1));
+assert(!street.invite(0,0));
+assert(!street.applyStyle(2));
+for(const shop of street.shops){
+  const i=shop.i;
+  if(i){
+    assert(street.start(i,'mint'));
+    while(street.state().active.n<shop.cost)assert(street.win(3));
+    assert(street.open(i));
+    assert(street.serve(i,street.state().queue[i].answer,0));
+  }
+  for(let j=i?0:1;j<2;j++){
+    assert(street.invite(i,j));
+    assert(street.win(1));
+    const s=street.state();
+    assert.deepEqual(s.queue[i],{cat:street.stories[i][j+2][1],answer:j});
+    assert(street.serve(i,j,s.sales[i]));
+    assert.equal(street.finished(street.state()),i+1);
+    assert.equal(street.applyStyle(2),i>=2);
+    assert.equal(street.applyStyle(3),i===5);
+  }
+}
+assert.deepEqual(street.state().endings,[3,3,3,3,3,3]);
+assert.equal(require('../core/owner').profile().headquarters,3);
+console.log('Headquarters: legacy queue, retries, all 12 endings and four facades passed');

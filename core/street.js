@@ -3,6 +3,13 @@ const {PEOPLE}=require('../data/cafe');
 const {available,readCafe}=require('./cafe');
 const {readDecor}=require('./decor');
 
+const stories=require('../data/street-stories');
+const styles=['橘光小楼','森系庭院','星河剧场','云端总部'];
+const requirements=[0,1,3,6];
+function finished(s){return (s.endings||[]).filter(Boolean).length;}
+function unlocked(s,id){
+  return Number.isInteger(id)&&finished(s)>=requirements[id];
+}
 const jobs=[
   {name:'工程师',level:1,desc:'新店开工进度 +1'},
   {name:'招客员',level:5,desc:'主线获胜多邀一位顾客'},
@@ -45,7 +52,15 @@ function read(){
     const id=raw.jobs?.[i];
     return Array.isArray(raw.jobs)&&raw.jobs.indexOf(id)===i&&PEOPLE.some(p=>p.id===id)?id:null;
   });
-  return {jobs:assigned,built,active,show:raw.show!==false,sales:values('sales'),points:values('points'),queue};
+  const sales=values('sales');
+  const endings=sales.map((n,i)=>n&&[1,2,3].includes(raw.endings?.[i])?raw.endings[i]:0);
+  const pending=sales.map((n,i)=>{
+    const choice=raw.pending?.[i];
+    if(n&&[0,1].includes(choice)&&!(endings[i]&(1<<choice)))return choice;
+    return null;
+  });
+  const style=unlocked({endings},raw.style)?raw.style:0;
+  return {style,endings,pending,jobs:assigned,built,active,show:raw.show!==false,sales,points:values('points'),queue};
 }
 function state(){
   try{return read();}catch(_){return {built:[],show:false,error:true};}
@@ -61,6 +76,21 @@ function change(fn){
   const s=state();
   if(s.error||!fn(s))return false;
   return Storage.set('street',s);
+}
+function applyStyle(id){
+  return change(s=>{
+    if(!unlocked(s,id))return false;
+    s.style=id;
+    return true;
+  });
+}
+function invite(i,choice){
+  return change(s=>{
+    if(!Number.isInteger(i)||!s.sales[i]||s.queue[i]||s.pending[i]!=null||
+      ![0,1].includes(choice)||(s.endings[i]&(1<<choice)))return false;
+    s.pending[i]=choice;
+    return true;
+  });
 }
 function assign(i,id){
   if(!Number.isInteger(i)||!jobs[i]||require('./owner').profile().level<jobs[i].level)return false;
@@ -87,8 +117,10 @@ function win(stars){
     const empty=shops.filter(t=>s.built[t.i]&&!s.queue[t.i]);
     const count=Math.min(empty.length,s.jobs[1]?2:1);
     for(let k=0;k<count;k++){
-      const j=empty.splice(Math.floor(Math.random()*empty.length),1)[0].i;
-      s.queue[j]=ticket();
+      const priority=empty.findIndex(t=>s.pending[t.i]!=null);
+      const j=empty.splice(priority<0?Math.floor(Math.random()*empty.length):priority,1)[0].i;
+      const choice=s.pending[j];
+      s.queue[j]=choice==null?ticket():{cat:stories[j][2+choice][1],answer:choice};
       message=count===2?'两家店有顾客到访':shops[j].name+'有顾客到店';
     }
     if(!a)return !!message;
@@ -118,10 +150,15 @@ function serve(i,choice,expectedSales){
   return change(s=>{
     const t=s.queue[i];
     if(!Number.isInteger(i)||!t||![0,1].includes(choice)||expectedSales!==s.sales[i])return false;
+    const choiceId=s.pending[i];
+    if(choiceId!=null&&choiceId===choice&&t.answer===choice){
+      s.endings[i]|=1<<choice;
+      s.pending[i]=null;
+    }
     s.sales[i]++;
     s.points[i]+=t.answer===choice?(s.jobs[2]?3:2):1;
     s.queue[i]=null;
     return true;
   });
 }
-module.exports={jobs,assign,grade,menus,serve,shops,state,team,start,win,open,toggle,display};
+module.exports={stories,styles,requirements,finished,unlocked,invite,applyStyle,jobs,assign,grade,menus,serve,shops,state,team,start,win,open,toggle,display};

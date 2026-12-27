@@ -32,7 +32,7 @@ function profile(){
     const n=raw[key];
     look[key]=Number.isInteger(n)&&needs[key][n]<=level?n:0;
   }
-  return {gifts:(street.points||[]).map(n=>n>=6),xp,level,title,next,look,role:level>=15?look.role:-1,clears,stars,cats,wins,days,badges,stores,cards,visits};
+  return {headquarters:street.style||0,gifts:(street.points||[]).map(n=>n>=6),xp,level,title,next,look,role:level>=15?look.role:-1,clears,stars,cats,wins,days,badges,stores,cards,visits};
 }
 function equip(key,n){
   if(!Object.prototype.hasOwnProperty.call(needs,key)||!Number.isInteger(n))return false;

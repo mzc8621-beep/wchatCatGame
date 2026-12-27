@@ -9,6 +9,7 @@ class Company extends CollectionPage {
   onLoad(){
     this.moved=require('../core/season').progress().count;
     this.stats=company.growth();
+    this.facade=require('../core/street').styles[require('../core/street').state().style||0];
     this.badge=require("../core/weekly").read().wear;
     this.slots=readDecor().slots;
     this.guests=company.guests(this.slots);
@@ -75,7 +76,11 @@ class Company extends CollectionPage {
     const fill=width*(s.level===30?1:s.xp%10/10);
     if(fill)box(ctx,left,nav+35,fill,7,4,'#FFCB65');
     if(this.directory){
-      this.text(ctx,'通关 +3   明信片 +2   家具 +2   集齐套装 +5',mid,nav+69,small?12:15,'#FFF0BC');
+      box(ctx,left,nav+47,width,39,15,'#FFCF72');
+      this.text(ctx,'公司总部  ·  '+this.facade+'  ›',mid,nav+67,small?14:16,'#64371B');
+      this.addTouchable({name:'hq',x:left,y:nav+45,w:width,h:44,onTap:()=>{
+        this.app.navigateTo('headquarters',{replace:true,query:{room:this.index}});
+      }});
       const step=(y-nav-100)/6;
       company.rooms.forEach((name,i)=>{
         const top=nav+91+i*step,open=i<s.count;
