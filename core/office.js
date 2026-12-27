@@ -150,6 +150,13 @@ function drawOffice(ctx, frame, slots, angle, layout, guests) {
       oval(.25,z,4+(i*7%9)*.18,.046,.05,white,'side');
     } else oval(.22,z,2.47,.26,.4+(i*7%5)*.13,i%2?'#74bc83':'#b9df86','side');
   }
+  if(cam&&cam.owner&&cam.owner.level>=50&&!['reef','beach'].includes(slots.wall)){
+    for(let i=0;i<8;i++){
+      const z=1.57+i*.6,n=2+(i*7)%4;
+      block(.24,z,2.32,.03,.55,n*.34,night?'#303568':'#478CA6');
+      for(let j=0;j<n;j++)block(.275,z+.11,2.41+j*.34,.02,.26,.13,night?'#FFDC89':'#BAEFF7');
+    }
+  }
   const time=cam ? (cam.clock||0)/1000 : 0;
   const flower=(x,z,y,r,plane)=>{
     for(let i=0;i<5;i++){
@@ -257,6 +264,17 @@ function drawOffice(ctx, frame, slots, angle, layout, guests) {
       ball(.86,z-.1,y+.19,.072,white);
     }
   }
+  if(cam&&cam.owner&&cam.owner.gifts.some(Boolean)){
+    block(7.44,.06,2.89,2.46,.55,.13,wall.top);
+    cam.owner.gifts.forEach((earned,i)=>{
+      if(!earned)return;
+      const x=7.67+i*.395;
+      const color=require('./street').shops[i].color;
+      block(x-.16,.2,3.02,.32,.29,.47,white);
+      face([[x-.2,.51,3.49],[x,.51,3.8],[x+.2,.51,3.49]],color);
+      block(x-.06,.51,3.02,.12,.04,.26,color);
+    });
+  }
   // Layered rug and paw print.
   oval(5,4.86,.02,3.25,2.72,shadow);
   oval(5,4.8,.06,3.23,2.7,floor.fabric);
@@ -359,6 +377,11 @@ function drawOffice(ctx, frame, slots, angle, layout, guests) {
     for(let i=0;i<16;i++)ball(2.15+i*.38,2.99,2.12,.06,i%2?'#7bf4ff':'#ffbdff');
     for(let i=0;i<10;i++)oval(3.75+i*.24,1.41,2.93+.15*(i%3),.05,.06,white,'wall');
   }
+  if(cam&&cam.owner&&cam.owner.level>=20){
+    block(5.96,2.76,2.26,1.23,.14,.44,'#D88822');
+    block(6.01,2.91,2.31,1.13,.02,.34,'#533451');
+    for(let i=0;i<3;i++)ball(6.28+i*.27,2.95,2.48,.09,'#FFD383');
+  }
   if(cam&&cam.crowned){
     // A trophy clipped to the top edge travels with the desk.
     face([[4.47,1.4,4.24],[4.29,1.4,4.92],[4.68,1.4,4.67],[4.9,1.4,5.09],
@@ -397,6 +420,20 @@ function drawOffice(ctx, frame, slots, angle, layout, guests) {
   ball(4.25,4.13,1.22,1.08,chair.fabric,cam ? .76 : .52);
   ball(4.25,4.78,2.12,1.01,chair.fabric,cam?1.24:1.03);
   for(const x of [3.6,4.9]) ball(x,4.79,2.86,.29,chair.fabric,1.25);
+  if(cam&&cam.owner){
+    const [x,y]=project(4.25,4.13,.42);
+    const h=scale*3.44;
+    if(cam.owner.level>=10)oval(4.25,5.38,2.56,1.02,1.1,'#FFCA57','wall');
+    require('./owner-art')(ctx,cam.owner,x,y-h,h,cam.greeting?'wave':'work',time);
+    if(cam.greeting&&cam.owner.level>=40){
+      for(let i=0;i<3;i++){
+        const a=4.25+(i-1)*.71,b=4.15,d=4.1+.2*Math.sin(time*5+i);
+        ball(a,b,d,.12,'#FFD049',2);
+        oval(a,b,d,.26,.056,white,'wall');
+      }
+    }
+    return;
+  }
   oval(4.25,5.46,2.43,.33,.23,chair.light,'wall');
   for(let i=-1;i<=1;i++) oval(4.25+i*.26,5.43,2.8-Math.abs(i)*.1,.1,.12,chair.light,'wall');
   }

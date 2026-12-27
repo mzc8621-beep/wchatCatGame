@@ -11,11 +11,12 @@ class Street extends CollectionPage{
     this.team=street.team();
     this.who=0;
     this.refresh();
-    return this.loadArt('kit',KIT_ASSET_PATHS,this.team.map(p=>p.image));
+    return this.loadArt('kit',KIT_ASSET_PATHS,PEOPLE.map(p=>p.image));
   }
   refresh(){
     this.s=street.state();
     this.i=this.s.active?this.s.active.i:Math.max(0,this.s.built.findIndex(v=>!v));
+    if(!this.s.active&&this.s.queue?.some(Boolean))this.i=this.s.queue.findIndex(Boolean);
     this.notice=this.s.error?'读取失败，请返回重试':'';
   }
   save(ok,i){
@@ -31,7 +32,8 @@ class Street extends CollectionPage{
     const {active:a,built,show}=this.s;
     const n=built.filter(Boolean).length,i=this.i,shop=street.shops[i];
     const open=built[i],busy=a&&a.i===i,done=busy&&a.n===shop.cost;
-    const p=PEOPLE.find(t=>t.id===(open||(busy&&a.cat)))||this.team[this.who];
+    const guest=this.s.queue?.[i],points=this.s.points?.[i]||0;
+    const p=PEOPLE.find(t=>t.id===(guest?.cat||open||(busy&&a.cat)))||this.team[this.who];
     const button=(name,label,x,y,b,h,fill,ink,tap)=>{
       box(ctx,x,y+3,b,h-3,13,'#123750');
       box(ctx,x,y,b,h-4,13,fill);
@@ -52,7 +54,7 @@ class Street extends CollectionPage{
       const underway=a&&a.i===t.i;
       box(ctx,x,z,bw,step-6,13,sel?'#FFDD8A':built[t.i]?'#A7E5CF':'#315478');
       this.text(ctx,t.name,x+bw/2,z+(step-6)*.32,small?14:16,sel||built[t.i]?'#493523':'white');
-      const line=built[t.i]?'已开业':underway?(a.n===t.cost?'待开业':a.n+' / '+t.cost):'需 '+t.cost+' 点';
+      const line=built[t.i]?(this.s.queue[t.i]?'有客人':'店铺 Lv.'+street.grade(this.s.points[t.i])):underway?(a.n===t.cost?'待开业':a.n+' / '+t.cost):'需 '+t.cost+' 点';
       this.text(ctx,line,x+bw/2,z+(step-6)*.72,13,sel?'#814016':built[t.i]?'#116552':'#C4E9FA');
       this.addTouchable({name:'shop'+t.i,x,y:z,w:bw,h:step-6,onTap:()=>{this.i=t.i;this.notice='';}});
     }
@@ -62,7 +64,7 @@ class Street extends CollectionPage{
     const size=Math.min(ch*.57,width*.29,126);
     const cx=left+width*.63;
     if(this.images[p.image])ctx.drawImage(this.images[p.image],left+10,body+ch*.34-size/2,size,size);
-    this.text(ctx,(pick?'派遣 ':'店长 ')+p.name,cx,body+ch*.2,small?17:20,'#5D3728');
+    this.text(ctx,(guest?'顾客 ':pick?'派遣 ':'店长 ')+p.name,cx,body+ch*.2,small?17:20,'#5D3728');
     if(pick&&this.team.length>1){
       for(const d of [-1,1]){
         const x=d===1?left+width-44:left+width*.29;
@@ -77,14 +79,22 @@ class Street extends CollectionPage{
       box(ctx,x,body+ch*.55,b,7,4,'#E4CDA4');
       if(a.n)box(ctx,x,body+ch*.55,b*a.n/shop.cost,7,4,'#24AC90');
     }
-    const info=open?'开业纪念 · 经验 +5':busy?'建设进度 '+a.n+' / '+shop.cost:a?'请先完成'+street.shops[a.i].name:'开工奖励 +'+p.bonus+' 点';
+    const info=guest?street.menus[i][2+guest.answer]:open?'店铺 Lv.'+street.grade(points)+' · 口碑 '+points:busy?'建设进度 '+a.n+' / '+shop.cost:a?'请先完成'+street.shops[a.i].name:'开工奖励 +'+p.bonus+' 点';
     this.text(ctx,info,cx,body+ch*.45,small?14:16,'#156864');
-    const detail=open?shop.line:pick?'亲密度 ≥ 6 '+(p.bond?'✓':'')+'   '+styles[p.style]+slots[p.slot]+' '+(p.match?'✓':'')+'  各 +1':
+    const detail=guest?'接待 +10 老板经验 · 合心意口碑 +2':open?(points>=6?'已解锁专属店铺摆件':shop.line):pick?'亲密度 ≥ 6 '+(p.bond?'✓':'')+'   '+styles[p.style]+slots[p.slot]+' '+(p.match?'✓':'')+'  各 +1':
       done?'准备就绪，等你来剪彩！':'主线每得一星 +1 点，重玩也算';
     this.text(ctx,detail,mid,body+ch*.72,small?13:15,'#704731');
-    this.text(ctx,this.notice||(open?'挂画随开业数量变化':pick?'主线每得一星 +1 点，重玩也算':busy?'开工后由店长全程负责':'一次可建设一家店'),mid,body+ch*.9,small?12:14,this.notice?'#A43523':'#735845');
+    this.text(ctx,this.notice||(guest?'选一种商品招待顾客':open?'主线获胜迎客 · 口碑 2 / 6 升级':pick?'主线每得一星 +1 点，重玩也算':busy?'开工后由店长全程负责':'一次可建设一家店'),mid,body+ch*.9,small?12:14,this.notice?'#A43523':'#735845');
     const main=(label,tap)=>button('main',label,left,action,width,48,'#FFCB6A','#5A321B',tap);
-    if(open){
+    if(guest){
+      street.menus[i].slice(0,2).forEach((name,j)=>{
+        button('serve'+j,name,left+j*width*.51,action,width*.49,48,'#FFCB6A','#5A321B',()=>{
+          const ok=street.serve(i,j,this.s.sales[i]);
+          this.save(ok,i);
+          if(ok)this.notice=(j===guest.answer?'很合心意！口碑 +2':'谢谢款待！口碑 +1')+' · 经验 +10';
+        });
+      });
+    }else if(open){
       button('toggle',show?'收起街景画':'展示街景画',left,action,width*.49,48,'#BDEADB','#164D48',()=>this.save(street.toggle(),i));
       button('visit','去工位看看',left+width*.51,action,width*.49,48,'#FFCB6A','#5A321B',()=>go('decor',{room}));
     }else if(done)main('为'+shop.name+'剪彩',()=>this.save(street.open(i),i));

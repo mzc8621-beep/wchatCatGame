@@ -30,6 +30,7 @@ function bond(key){
 
 function populate(cam, images, list, index, cat, clock, reaction, points=0) {
   cam.clock=clock;
+  cam.greeting=!!reaction;
   cat.population=list.length;
   const walking=cat.route.length>0;
   const pose=walking?'walk':'breath';

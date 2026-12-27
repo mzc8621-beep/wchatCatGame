@@ -75,11 +75,11 @@ function visit(id, day = todayKey()) {
   return earn(id, 'visit', 1, 0, day);
 }
 
-function matchBond(types, mode, day = todayKey()) {
+function matchBond(types, mode, day = todayKey(), affinity=false) {
   const result = { points: 0, cards: 0, coins: 0 };
   if (mode !== 'campaign' && mode !== 'daily') return result;
   new Set(types).forEach(id => {
-    const reward = earn(id, 'match', 1, 0, day);
+    const reward = earn(id, 'match', affinity?2:1, 0, day);
     result.points += reward.points;
     result.cards += reward.cards;
     result.coins += reward.coins;

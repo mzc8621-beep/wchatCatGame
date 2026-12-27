@@ -38,6 +38,7 @@ class HomePage extends BasePage {
     this.pressScale = {};
     this.noteUntil = 0;
     this.noteText = '我去接水，真的。';
+    this.owner=require('../core/owner').profile();
     this.refreshCheckin();
     this.coins = readCoins();
     const progress = readProgress();
@@ -258,15 +259,16 @@ class HomePage extends BasePage {
     coins.y = Math.max(safe.top + 6, 10);
     settings.w = Math.max(36, 80 * uiScale);
     settings.h = settings.w;
-    settings.x = Math.min(coins.x + coins.w + 8, menu.left - settings.w - 8);
-    settings.y = coins.y + Math.max(0, (coins.h - settings.h) / 2);
-    const x = settings.x + settings.w + 4;
-    this.cafeBtn = { x, y: settings.y, w: Math.min(112, menu.left - x - 4), h: 38 };
-    if (this.cafeBtn.w < 56) {
-      settings.x = coins.x + coins.w + 2;
-      this.cafeBtn.x = settings.x + settings.w + 1;
-      this.cafeBtn.w = menu.left - this.cafeBtn.x - 2;
-    }
+    const start=coins.x;
+    settings.x=menu.left-settings.w-5;
+    settings.y=coins.y+2;
+    const cw=Math.min(coins.w,Math.max(62,settings.x-start-96));
+    coins.h*=cw/coins.w;
+    coins.w=cw;
+    coins.x=settings.x-cw-3;
+    this.ownerBtn={x:start,y:coins.y,w:coins.x-start-4,h:44};
+    coins.y+=Math.max(0,(44-coins.h)/2);
+    this.cafeBtn={x:0,y:0,w:56,h:58};
   }
 
   layoutLogo(uiScale, shortScreen, safe) {
@@ -288,6 +290,8 @@ class HomePage extends BasePage {
     rank.x = this.layout.w - rank.w - Math.max(10, safe.rightPad);
     signin.y = logo.y + logo.h * 0.71;
     rank.y = signin.y;
+    this.cafeBtn.x=this.layout.w-this.cafeBtn.w-10;
+    this.cafeBtn.y=rank.y+rank.h+4;
   }
 
   layoutBottom(uiScale, shortScreen, safe, h) {
@@ -396,16 +400,14 @@ class HomePage extends BasePage {
     const plus = {
       name: 'plus',
       action: 'openWallet',
-      x: coins.x + coins.w * 0.74,
-      y: coins.y + coins.h * 0.12,
-      w: coins.w * 0.24,
-      h: coins.h * 0.76,
+      x: coins.x, y:this.ownerBtn.y, w:coins.w, h:44,
     };
     this.addTouchable({
       ...plus,
       onTap: () => this.handleAction('openWallet'),
     });
     this.plusHit = plus;
+    this.addTouchable({name:'owner',...this.ownerBtn,onTap:()=>this.app.navigateTo('owner',{replace:true})});
     this.addTouchable({ name: 'cafe', ...this.cafeBtn, onTap: () => this.handleAction('cafe') });
 
     if (this.levelsBtn) {
@@ -667,6 +669,7 @@ class HomePage extends BasePage {
     cam.dark=life.darkRoom(this.slots,this.room);
     if(this.room.autoLight)cam.daylight=life.daylight();
     cam.crowned=this.crowned;
+    cam.owner=this.owner;
     cam.street=this.street;
     cam.crystals=this.crystals;
     life.populate(cam,this.roomImages,this.residents,0,this.visitor,this.roomClock,
@@ -710,19 +713,23 @@ class HomePage extends BasePage {
   drawUi(ctx) {
     this.drawSprite(ctx, 'logo');
     this.drawCoins(ctx);
+    const o=this.ownerBtn,p=this.owner;
+    this.drawPanel(ctx,{...o,radius:22,fill:'#174D51',border:p.level>=60?'#FFB72E':'#FFEDBA'});
+    require('../core/owner-art')(ctx,p,o.x+21,o.y+4,36,'portrait');
+    if(p.level===60){
+      const dx=this.reducedMotion?0:Math.sin(Date.now()/440)*.5+.5;
+      ctx.beginPath();ctx.arc(o.x+20+dx*(o.w-40),o.y,3,0,Math.PI*2);ctx.fillStyle='#FFF5B3';ctx.fill();
+    }
+    const ox=o.x+41,bw=o.w-49;
+    this.drawText(ctx,'Lv.'+p.level,ox+bw/2,o.y+16,{size:14,bold:true,color:'#FFF6D3'});
+    ctx.fillStyle='#5C8F8F';ctx.fillRect(ox,o.y+29,bw,5);
+    ctx.fillStyle='#FFCB58';ctx.fillRect(ox,o.y+29,bw*(p.level===60?1:p.xp%100/100),5);
     this.drawSprite(ctx, 'settings', true);
     const b = this.cafeBtn;
     ctx.save();
-    ctx.beginPath();
-    ctx.roundRect(b.x, b.y, b.w, b.h - 2, 18);
-    ctx.fillStyle = '#D1F6E7';
-    ctx.strokeStyle = '#845336';
-    ctx.lineWidth = 2;
-    ctx.fill();
-    ctx.stroke();
-    const withIcon = b.w >= 80;
-    if (withIcon) ctx.drawImage(this.images.mint, b.x + 2, b.y + 1, 32, 32);
-    this.drawText(ctx, '茶水间', b.x + (b.w + (withIcon ? 28 : 0)) / 2, b.y + 17, { size: 13, bold: true, color: '#175B48' });
+    if(this.images.mint)ctx.drawImage(this.images.mint,b.x+4,b.y,48,48);
+    this.drawPanel(ctx,{x:b.x,y:b.y+36,w:b.w,h:21,radius:11,fill:'#FFE6B5',border:'#A05B35'});
+    this.drawText(ctx,'茶水间',b.x+b.w/2,b.y+47,{size:13,bold:true,color:'#602D1D'});
     ctx.restore();
     this.drawSprite(ctx, 'signin', true);
     if (this.checkinInfo && !this.checkinInfo.claimed && !this.checkinInfo.error) {
@@ -775,7 +782,7 @@ class HomePage extends BasePage {
     ctx.roundRect(box.x, box.y, box.w, box.h, box.h / 2);
     ctx.fill();
     ctx.fillStyle = '#603D32';
-    ctx.font = `bold ${Math.floor(node.h * 0.34)}px sans-serif`;
+    ctx.font = `bold ${Math.max(11,Math.floor(node.h * 0.34))}px sans-serif`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText(String(readCoins()), box.x + box.w / 2, box.y + box.h / 2 + 1);
@@ -1385,6 +1392,7 @@ class HomePage extends BasePage {
       this.checkinInfo = result.data;
       this.checkinError = result.ok ? '' : result.reason;
       if (result.ok) {
+        this.owner=require('../core/owner').profile();
         this.coins = readCoins();
         playSfx('task_reward');
       }

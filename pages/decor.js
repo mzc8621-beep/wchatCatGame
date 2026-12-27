@@ -24,6 +24,7 @@ class DecorPage extends BasePage {
     this.alive = true;
     this.images = {};
     this.angle = .39;
+    this.owner=require('../core/owner').profile();
     this.stats = company.growth();
     this.index = Number.isInteger(this.query.room) && this.query.room >= 0 && this.query.room < this.stats.count ? this.query.room : 0;
     this.room = company.load(this.index);
@@ -277,6 +278,7 @@ class DecorPage extends BasePage {
     cam.dark=dark;
     if(this.room.autoLight)cam.daylight=life.daylight();
     cam.crowned=this.crowned;
+    cam.owner=this.owner;
     cam.street=preview&&(!this.slot||this.slot==='wall')?null:this.street;
     cam.crystals=this.crystals;
     cam.grid=this.drag&&(this.playMode?this.dragSlot:this.slot);

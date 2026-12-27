@@ -24,6 +24,7 @@ function normalize(raw) {
   return {
     lastKey: valid ? lastKey : '',
     streak: valid ? Math.max(1, count(raw.streak)) : 0,
+    total: Math.max(count(raw.total), valid ? Math.max(1,count(raw.streak)) : 0),
     bonusFish: count(raw.bonusFish),
     bonusCoffee: count(raw.bonusCoffee),
   };
@@ -65,6 +66,7 @@ function claimToday(date = new Date()) {
   const next = {
     lastKey: info.key,
     streak: info.nextStreak,
+    total: info.total + 1,
     bonusFish: info.bonusFish + reward.fish,
     bonusCoffee: info.bonusCoffee + reward.coffee,
   };

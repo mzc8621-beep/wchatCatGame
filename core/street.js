@@ -11,13 +11,32 @@ const shops=[
   ['冰室',12,'#DE6795','今日限定，金枪鱼冰沙！'],
   ['星灯馆',15,'#ED9A31','整条街的灯都为你亮了起来。'],
 ].map(([name,cost,color,line],i)=>({name,cost,color,line,i}));
+// A saved ticket keeps the visitor and their request stable across reloads.
+const menus=[
+  ['全麦吐司','蜂蜜蛋糕','想吃不甜的早餐','想给同事过生日'],
+  ['猫薄荷','向日葵','我家猫最爱闻香味','想送一束金色的花'],
+  ['雨声白噪音','摇滚现场','想安静地睡个好觉','想跟着鼓点跳起来'],
+  ['侦探小说','旅行图册','我喜欢猜凶手','想看看远方的风景'],
+  ['柠檬冰茶','红豆刨冰','想喝酸酸的饮料','想用勺子吃甜品'],
+  ['床头灯','星空投影','想在床头读书','想把银河搬回家']
+];
+function ticket(){
+  const cat=PEOPLE[Math.floor(Math.random()*PEOPLE.length)];
+  return {cat:cat.id,answer:Math.floor(Math.random()*2)};
+}
+function grade(n){return n>=6?3:n>=2?2:1;}
 function read(){
   const raw=Storage.read('street',{})||{};
   const built=shops.map(({i})=>PEOPLE.some(p=>p.id===raw.built?.[i])?raw.built[i]:null);
   const a=raw.active;
   const active=a&&Number.isInteger(a.i)&&shops[a.i]&&!built[a.i]&&PEOPLE.some(p=>p.id===a.cat)
     &&Number.isInteger(a.n)&&a.n>=0&&a.n<=shops[a.i].cost?{i:a.i,cat:a.cat,n:a.n}:null;
-  return {built,active,show:raw.show!==false};
+  const values=k=>built.map((id,i)=>id&&Number.isSafeInteger(raw[k]?.[i])&&raw[k][i]>0?raw[k][i]:0);
+  const queue=built.map((id,i)=>{
+    const t=raw.queue?.[i];
+    return id&&t&&[0,1].includes(t.answer)&&PEOPLE.some(p=>p.id===t.cat)?t:null;
+  });
+  return {built,active,show:raw.show!==false,sales:values('sales'),points:values('points'),queue};
 }
 function state(){
   try{return read();}catch(_){return {built:[],show:false,error:true};}
@@ -47,9 +66,15 @@ function win(stars){
   let message;
   const saved=change(s=>{
     const a=s.active;
-    if(!a)return false;
+    const empty=shops.filter(t=>s.built[t.i]&&!s.queue[t.i]);
+    if(empty.length){
+      const j=empty[Math.floor(Math.random()*empty.length)].i;
+      s.queue[j]=ticket();
+      message=shops[j].name+'有顾客到店';
+    }
+    if(!a)return !!message;
     const shop=shops[a.i];
-    if(a.n===shop.cost)return false;
+    if(a.n===shop.cost)return !!message;
     a.n=Math.min(shop.cost,a.n+stars);
     message=shop.name+(a.n===shop.cost?'已完工，去开业':'建设 '+a.n+'/'+shop.cost);
     return true;
@@ -60,6 +85,7 @@ function open(i){
   return change(s=>{
     if(!s.active||s.active.i!==i||s.active.n!==shops[i].cost)return false;
     s.built[i]=s.active.cat;
+    s.queue[i]=ticket();
     s.active=null;
     return true;
   });
@@ -69,4 +95,14 @@ function display(){
   const s=state();
   return s.show&&s.built.some(Boolean)?s.built:null;
 }
-module.exports={shops,state,team,start,win,open,toggle,display};
+function serve(i,choice,expectedSales){
+  return change(s=>{
+    const t=s.queue[i];
+    if(!Number.isInteger(i)||!t||![0,1].includes(choice)||expectedSales!==s.sales[i])return false;
+    s.sales[i]++;
+    s.points[i]+=t.answer===choice?2:1;
+    s.queue[i]=null;
+    return true;
+  });
+}
+module.exports={grade,menus,serve,shops,state,team,start,win,open,toggle,display};

@@ -25,6 +25,7 @@ class ResultPage extends BasePage {
 
   onLoad() {
     const { windowWidth: w, windowHeight: h } = this.app.systemInfo;
+    this.owner=require('../core/owner').profile();
     this.layout = { w, h };
     this.levelId = parseInt(this.query.levelId || '1', 10);
     this.status = this.query.status || 'lost';
@@ -456,6 +457,22 @@ class ResultPage extends BasePage {
       text(won ? '全员原地躺平' : '老板，明天见！', mid, y + artH / 2, 24, accent);
     }
     ctx.restore();
+    const badge=this.query.ownerNote;
+    panel(x+8,y+8,badge?Math.min(width-16,212):48,46,23,'#164F53');
+    const elapsed=this.starStart&&!this.reducedMotion?Math.min(1,(Date.now()-this.starStart)/950):1;
+    const pop=Math.sin(Math.PI*elapsed);
+    require('../core/owner-art')(ctx,this.owner,x+32,y+11+(won?-5:5)*pop,40,won?'won':'lost',elapsed*2);
+    if(badge&&badge.startsWith('升级')&&elapsed<1){
+      ctx.save();
+      ctx.globalAlpha=1-elapsed*elapsed;
+      for(let i=0;i<30;i++){
+        const u=i*1.618%1;
+        ctx.fillStyle=['#FFE262','#6AFFCE','#FF82AC'][i%3];
+        ctx.fillRect(x+8+(width-16)*u,y+4+artH*elapsed*(.5+i%5*.12),4,7);
+      }
+      ctx.restore();
+    }
+    if(badge)text(badge,x+128,y+31,14,'#FFF2BB',150);
     if (won) {
       for (let i = 0; i < 3; i++) {
         const size = Math.min(62, 53 * k) * (i === 1 ? 1.12 : .9) * this.starScale(i);
@@ -500,7 +517,7 @@ class ResultPage extends BasePage {
     if (this.reviewBtn) button(this.reviewBtn, '逐步复盘', false);
     button(this.homeBtn, '返回首页', false);
     button(this.shareBtn, this.mode === 'trial' ? '夜班选关' : '发给好友', false);
-    if (this.reducedMotion || !won || (this.starStart && Date.now() - this.starStart > 480)) this.needsAnimation = false;
+    if (this.reducedMotion || (this.starStart && Date.now() - this.starStart > 950)) this.needsAnimation = false;
   }
 }
 

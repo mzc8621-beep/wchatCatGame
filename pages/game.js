@@ -918,6 +918,7 @@ class GamePage extends BasePage {
       this.lastReward = { coins: 0, achievements: [] };
       return;
     }
+    const before=require('../core/owner').profile();
     this.engine.personality.save();
     const escaped = this.engine.cats.filter((cat) => cat.escaped).length;
     let coins = 0;
@@ -927,7 +928,7 @@ class GamePage extends BasePage {
       const types = this.engine.cats.map(cat => cat.type);
       unlockCats(types);
       if (this.mode !== 'daily' || this.level.dailyKey === todayKey()) {
-        this.friendReward = require('../core/cafe').matchBond(types, this.mode);
+        this.friendReward = require('../core/cafe').matchBond(types, this.mode, undefined, before.role===1);
       }
       if (this.mode === 'daily' && this.level.dailyKey === todayKey()) {
         const prev = readDaily();
@@ -946,6 +947,8 @@ class GamePage extends BasePage {
         this.newMedal = !!updated.medals[this.level.id] && !hadMedal;
         require('../core/tasks').noteCampaignWin(stars);
         coins = winReward({ stars, firstClear, prevStars });
+        if(before.role===0&&firstClear)coins+=5;
+        if(before.role===2&&stars===3&&prevStars<3&&!this.engine.itemsUsed)coins+=15;
         if (this.newMedal) coins += 20;
       }
       if (coins) addCoins(coins);
@@ -961,6 +964,8 @@ class GamePage extends BasePage {
       escaped,
       catCount: this.engine.cats.length,
     });
+    const after=require('../core/owner').profile();
+    if(after.xp>before.xp)this.ownerNote=after.level>before.level?'升级！Lv.'+after.level+' '+after.title:'老板经验 +'+(after.xp-before.xp);
     this.lastReward = { coins, achievements: judged.unlocked || [] };
   }
 
@@ -992,6 +997,7 @@ class GamePage extends BasePage {
         moves: this.engine.turn,
         stars: this.currentStars(),
         streetNote:this.streetNote,
+        ownerNote:this.ownerNote,
         shortfall: Math.max(0, (this.level.star3 != null ? this.level.star3 : defaultStarCuts(this.level).star3)
           - this.engine.obstaclesLeft),
         mode: this.mode,
