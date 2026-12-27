@@ -1,3 +1,4 @@
+const partners = require('./partners');
 const { box, gradient } = require('./collection');
 const { Album, mint, firstLevel } = require('./album');
 const { photos } = require('../core/stories');
@@ -48,6 +49,10 @@ class BookPage extends Album {
       ctx.rotate((angle * Math.PI) / 180);
       ctx.drawImage(image, -dw / 2, -dh / 2, dw, dh);
       ctx.restore();
+    }
+    if (outfit.chest === 'bow') {
+      const [tx, ty] = spec.chest;
+      partners.bow(ctx, px + tx*k, py + ty*k, pw*.24);
     }
     const chestImage = outfit.chest === 'tie' ? this.images.acc_tie : (outfit.chest === 'badge' ? this.images.acc_badge : null);
     if (chestImage) {
@@ -181,6 +186,7 @@ class BookPage extends Album {
   }
 
   render(ctx) {
+    if (this.pairs) return partners.render(this, ctx);
     if (!this.selected) return this.album(ctx);
     const { w, left, width, nav, space, small } = this.layout;
     const index = this.items.findIndex(p => p.id === this.selected);
@@ -203,7 +209,8 @@ class BookPage extends Album {
     const buttons = [];
     if (!guest) {
       const done = [0, 1].filter(i => this.photos[person.id + '/' + i]).length;
-      buttons.push(['story', unlocked ? '故事关  ' + done + '/2' : '去故事关解锁 ›']);
+      if (unlocked) buttons.push(['partners','搭档回忆']);
+      buttons.push(['story', unlocked ? '故事 ' + done + '/2' : '去故事关解锁 ›']);
     }
     if (unlocked) buttons.push(['cafe', '去茶水间 ›']);
     else if (firstLevel[person.id]) buttons.unshift(['levels', '主线选关 ›']);
@@ -213,8 +220,8 @@ class BookPage extends Album {
       const x = left + i * (bw + 10), primary = i === buttons.length - 1;
       box(ctx, x, y + 3, bw, 43, 19, primary ? '#AA5619' : '#0E5342');
       box(ctx, x, y, bw, 43, 19, primary ? gradient(ctx, y, 43, '#FFE18C', '#FFB54D') : '#D4FAE6');
-      this.text(ctx, label, x + bw / 2, y + 21, 16, primary ? '#65320B' : '#134F45');
-      this.addTouchable({ name: route, x, y, w: bw, h: 46, onTap: () => this.visit(route) });
+      this.text(ctx, label, x + bw / 2, y + 21, small ? 14 : 16, primary ? '#65320B' : '#134F45');
+      this.addTouchable({ name: route, x, y, w: bw, h: 46, onTap: () => route === 'partners' ? partners.open(this) : this.visit(route) });
     });
   }
 }

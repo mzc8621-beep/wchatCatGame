@@ -499,6 +499,16 @@ function drawOffice(ctx, frame, slots, angle, layout, guests) {
       crateFront();crateFront=null;
     }
   }
+  if(cam&&cam.exchange&&points.cat){
+    const {target,t,image}=cam.exchange;
+    if(image&&points[target]){
+      const [a,b]=points.cat,[x,y]=points[target];
+      const f=1-Math.abs(2*t-1);
+      const d=scale*.81*Math.min(1,t*9,(1-t)*9);
+      const lift=scale*(1.03+1.05*4*f*(1-f));
+      ctx.drawImage(image,a+(x-a)*f-d/2,b+(y-b)*f-lift-d/2,d,d);
+    }
+  }
   if(cam&&cam.heart&&points[cam.target]){
     const [x,y]=points[cam.target];
     const d=scale*.65;

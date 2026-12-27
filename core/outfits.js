@@ -18,8 +18,7 @@ function readOutfits() {
 }
 
 function saveOutfits(data) {
-  Storage.set('outfits', data);
-  return data;
+  return Storage.set('outfits', data) ? data : null;
 }
 
 function outfitOf(type) {

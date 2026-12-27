@@ -60,6 +60,8 @@ class Visitor {
     this.route=[];
     this.clock=0;
     this.pause=1100;
+    this.socialIn=3600;
+    this.socialTime=0;
     this.playTime=null;
     this.playIn=1800;
     this.lift=0;
@@ -69,6 +71,7 @@ class Visitor {
   call(cell){
     const route=paths(this.room,this.cell).find(p=>p[p.length-1]===cell);
     if(!route)return false;
+    this.cancelVisit();
     this.headingToToy=false;
     this.playIn=10000;
     // Finish the current step before following a new tap.
@@ -90,15 +93,59 @@ class Visitor {
     const route=playground.approach(paths(this.room,moving?this.route[0]:this.cell),this.room[slot]);
     if(!route)return false;
     this.route=moving?route:route.slice(1);
+    this.cancelVisit();
     this.target=slot;
     this.kind=this.room[kindKey(slot)];
     this.headingToToy=true;
     this.pause=0;
     return true;
   }
+  cancelVisit(){
+    this.meeting=null;
+    this.socialTime=0;
+    this.socialIn=5200;
+  }
+  meet(){
+    const options=this.population>2 ? (this.previous==='napper'?['helper','napper']:['napper','helper']) : ['napper'];
+    const routes=paths(this.room,this.cell);
+    for(const target of options){
+      const slot=target==='napper'?'bed':'desk';
+      const [x,z,r]=this.room[slot];
+      const [w,h]=r%2?sizes[slot].slice().reverse():sizes[slot];
+      const center=x+w/2;
+      const route=routes.find(path=>{
+        const cell=path[path.length-1],a=cell%10,b=Math.floor(cell/10);
+        const dx=Math.max(0,x-a,a-x-w+1),dz=Math.max(0,z-b,b-z-h+1);
+        return dx+dz===1;
+      });
+      if(!route)continue;
+      this.route=route.slice(1);
+      this.meeting={target,center};
+      return true;
+    }
+    return false;
+  }
   tick(dt){
     if(this.playTime!==null){playground.animate(this,dt);return;}
-    if(this.room.toy){
+    if(this.meeting&&!this.route.length){
+      this.pause=0;
+      this.left=this.meeting.center<this.x;
+      this.socialTime+=dt;
+      if(this.socialTime>=2550){
+        this.previous=this.meeting.target;
+        this.cancelVisit();
+        this.socialIn=10200;
+      }
+      return;
+    }
+    if(this.population>1&&!this.headingToToy&&!this.meeting){
+      this.socialIn-=dt;
+      if(!this.route.length&&this.socialIn<=0){
+        this.socialIn=10200;
+        if(this.meet())return;
+      }
+    }
+    if(this.room.toy&&!this.meeting){
       this.playIn-=dt;
       if(!this.headingToToy&&this.playIn<=0){
         this.playIn=10000;

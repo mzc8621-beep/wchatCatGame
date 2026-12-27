@@ -30,6 +30,7 @@ function bond(key){
 
 function populate(cam, images, list, index, cat, clock, reaction, points=0) {
   cam.clock=clock;
+  cat.population=list.length;
   const walking=cat.route.length>0;
   const pose=walking?'walk':'breath';
   const frame=1+Math.floor(clock/(walking?85:370))%(walking?8:6);
@@ -47,6 +48,15 @@ function populate(cam, images, list, index, cat, clock, reaction, points=0) {
   if(cam.sprite)cam.cat=cat;
   if(list.length>1)cam.napper=images[key(1)+(reaction==='napper'?'_'+greeting:'_sleepy')];
   if(list.length>2)cam.helper=images[key(2)+(reaction==='helper'?'_'+greeting:'_look')];
+  if(clock>0&&cat.socialTime&&!reaction){
+    const target=cat.meeting.target;
+    const partner=target==='helper'?2:1;
+    if(partner>=list.length)return;
+    const t=cat.socialTime/2550;
+    cam.sprite=images[key(0)+(t<.48?'_wave':'_look')]||cam.sprite;
+    cam[target]=images[key(partner)+(t<.48?'_look':'_wave')]||cam[target];
+    cam.exchange={target,t,image:images.heart};
+  }
 }
 
 function daylight(hour=new Date().getHours()){

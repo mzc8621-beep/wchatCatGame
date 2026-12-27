@@ -57,6 +57,7 @@ async function run() {
     menu = { left: w - 96, top: top + 4, bottom: top + 36 };
     app.systemInfo = { windowWidth: w, windowHeight: h, safeArea: { top, bottom } };
     storage.cat_game_codex = {};
+    storage.cat_game_pairAlbum = {};
     page = new Book(app);
     await page.onLoad();
     bounds();
@@ -123,7 +124,31 @@ async function run() {
     page = new Book(app, app.query);
     await page.onLoad();
     assert.strictEqual(page.filter, 0);
-    assert(labels.includes('故事关  1/2'));
+    assert(labels.includes('故事 1/2'));
+    storage.cat_game_cafe = { bonds: { orange: 6, black: 5 } };
+    page = new Book(app, {cat:'orange'});
+    await page.onLoad();
+    tap('partners');
+    bounds();
+    tap('branch1');
+    assert.strictEqual(page.ending,null);
+    tap('branch0');
+    tap('branch0');
+    assert.equal(require('../core/partners').count('black',page.memories),1);
+    tap('bow');
+    assert.equal(outfitOf('orange').chest,'');
+    storage.cat_game_cafe.bonds.black=6;
+    page = new Book(app, {cat:'black'});
+    await page.onLoad();
+    tap('partners');
+    tap('branch1');
+    tap('bow');
+    assert.equal(outfitOf('black').chest,'bow');
+    tap('nextPair');
+    tap('previousPair');
+    assert.equal(page.pairIndex,0);
+    tap(0);
+    tap('prev');
     tap('portrait');
     assert(page.talk);
     tap('badge');
@@ -191,6 +216,20 @@ async function run() {
     await page.onLoad();
     assert(labels.includes('已点亮  0 / 12'));
   }
+  const pairs=require('../core/partners');
+  assert.equal(pairs.scenes.length,20);
+  assert.equal(new Set(pairs.scenes.map(s=>s.key)).size,20);
+  storage.cat_game_cafe.bonds=Object.fromEntries(staff.map(p=>[p.id,6]));
+  storage.cat_game_pairAlbum={};
+  const save=wx.setStorageSync;
+  wx.setStorageSync=()=>{throw Error('full');};
+  assert(!pairs.record(pairs.scenes[0],0));
+  assert.deepEqual(pairs.album(),{});
+  wx.setStorageSync=save;
+  for(const scene of pairs.scenes){
+    for(const branch of [0,1])assert(pairs.record(scene,branch));
+  }
+  for(const p of staff)assert(pairs.count(p.id,pairs.album())>=4);
   console.log('Collection layouts, locked profiles, outfits, navigation and badge details passed');
 }
 run().catch(err => { console.error(err); process.exitCode = 1; });
