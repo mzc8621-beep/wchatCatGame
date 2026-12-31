@@ -138,3 +138,35 @@ assert.equal(resumedBrew.engine.playerBlocks.size,0);
 assert.equal(store.cat_game_inventory.coffee,2);
 load(first).undoMove();
 assert.equal(store.cat_game_inventory.coffee,2);
+
+MatchSave.clear();
+store.cat_game_inventory={coffee:2};
+const fault=load(first);
+fault.briefing=null;
+const writeOK=wx.setStorageSync;
+const failBag=(key,value)=>{
+  if(key==='cat_game_inventory')throw Error('full');
+  writeOK(key,value);
+};
+wx.setStorageSync=failBag;
+play(fault,'coffee');
+assert.equal(fault.engine.turn,0);
+assert.equal(store.cat_game_inventory.coffee,2);
+wx.setStorageSync=writeOK;
+play(fault,'coffee');
+assert.equal(fault.engine.turn,1);
+assert.equal(store.cat_game_inventory.coffee,1);
+wx.setStorageSync=failBag;
+fault.undoMove();
+assert.equal(fault.engine.turn,1);
+wx.setStorageSync=writeOK;
+fault.undoMove();
+assert.equal(fault.engine.turn,0);
+assert.equal(store.cat_game_inventory.coffee,2);
+MatchSave.clear();
+for(const level of require('../data/levels')){
+  const page=load({mode:'campaign',levelId:level.id});
+  assert.equal(page.level.id,level.id);
+  assert.equal(page.engine.status,'playing');
+}
+console.log('Loaded all 90 game pages, tested coffee write and refund failures');

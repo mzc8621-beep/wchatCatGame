@@ -1,16 +1,12 @@
 const Storage = require('./storage');
 const ACHIEVEMENTS = require('../data/achievements');
 const { readCodex } = require('./progress');
-const { addCoins } = require('./wallet');
+const {rewardRecord,saveReward}=require('./wallet');
 
 const BADGE_COINS = 30;
 
 function readUnlocked() {
-  return Storage.get('achievements', {}) || {};
-}
-
-function saveUnlocked(map) {
-  Storage.set('achievements', map);
+  return rewardRecord('achievements',{})?.data||{};
 }
 
 function isUnlocked(id) {
@@ -18,13 +14,11 @@ function isUnlocked(id) {
 }
 
 function unlock(id) {
-  const map = readUnlocked();
-  if (map[id]) return null;
+  const record=rewardRecord('achievements',{});
+  if(!record||record.data[id])return null;
   const item = ACHIEVEMENTS.find((entry) => entry.id === id);
   if (!item) return null;
-  map[id] = Date.now();
-  if (!Storage.set('achievements',map)) return null;
-  addCoins(BADGE_COINS);
+  if(!saveReward(record,'achievements',{...record.data,[id]:Date.now()},BADGE_COINS))return null;
   return item;
 }
 

@@ -3672,11 +3672,24 @@ const CHAPTER2 = require('./chapter2');
 
 const puzzles = require('./office-puzzles');
 const updated = LEVELS.map(level => puzzles.find(p => p.id === level.id) || level);
-module.exports = updated.concat(CHAPTER2, require('./chapter3'));
+const original=updated.concat(CHAPTER2,require('./chapter3'));
+// Keep old board geometry available for runs saved before the v5 layout repairs.
+module.exports=original.map(level=>{
+  const fix={revision:'layout5'};
+  if([26,29,32].includes(level.id)){
+    fix.walls=level.walls.filter(([r,c])=>!level.cats.some(({pos})=>pos[0]===r&&pos[1]===c));
+  }else if(level.id===41){
+    fix.cats=level.cats.map(cat=>cat.type==='snow'?{...cat,pos:[5,3]}:cat);
+  }else if(level.id===64){
+    // Clear the sliding cabinet's rail. Leave a single approach from the east.
+    fix.walls=[[1,2],[1,4],[5,1],[5,5],[6,2],[4,2]];
+  }else return level;
+  return {...level,...fix};
+});
 
 // Keep an existing pre-upgrade campaign on its own map until the player restarts.
 module.exports.forSave = (level, saved) => {
   if (level && level.revision && saved && saved.id === 'campaign:' + level.id
-      && saved.snapshot && saved.snapshot.status === 'playing') return LEVELS[level.id - 1];
+      && saved.snapshot && saved.snapshot.status === 'playing') return level.revision==='layout5'?original[level.id-1]:LEVELS[level.id-1];
   return level;
 };

@@ -1,6 +1,6 @@
 const BasePage = require('./base');
-const { readCoins, spendCoins } = require('../core/wallet');
-const { readInventory, addItem } = require('../core/inventory');
+const { readCoins } = require('../core/wallet');
+const { readInventory, purchase } = require('../core/inventory');
 const { playSfx } = require('../core/audio');
 const { loadImage } = require('../core/assets');
 const { ensurePacks } = require('../core/packs');
@@ -98,12 +98,11 @@ class ShopPage extends BasePage {
   buy() {
     const item = this.item;
     if (!item) return;
-    if (!spendCoins(item.price * this.qty)) {
+    if (!purchase(item.id,this.qty,item.price)) {
       this.refresh();
-      this.qty = 1;
+      this.notice='未购买，请检查余额或存储空间';
       return;
     }
-    addItem(item.id, this.qty);
     this.refresh();
     this.notice = item.name + ' × ' + this.qty + ' 已入库';
     this.item = null;
@@ -221,7 +220,7 @@ class ShopPage extends BasePage {
       this.label(ctx, this.qty, mid, y + 206, 23, '#153C48');
       this.button(ctx, mid + 48, y + 185, 48, '+', cost + item.price <= this.coins && (() => this.qty++));
     }
-    this.label(ctx, '合计 ' + cost + ' 金币   ·   ' + (low ? '现有 ' + this.coins : '购买后剩 ' + (this.coins - cost)), mid, y + 261, 15, '#375760');
+    this.label(ctx, this.notice || '合计 ' + cost + ' 金币   ·   ' + (low ? '现有 ' + this.coins : '购买后剩 ' + (this.coins - cost)), mid, y + 261, 15, '#375760');
     this.button(ctx, x + 16, y + 291, 88, '取消', () => { this.item = null; });
     this.button(ctx, x + 114, y + 291, width - 130, low ? '闯关赚金币' : '确认购买', () => low ? this.levels() : this.buy(), true);
   }

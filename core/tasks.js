@@ -1,6 +1,6 @@
 const Storage = require('./storage');
 const { todayKey } = require('../data/daily');
-const { addCoins } = require('./wallet');
+const {readWallet,saveReward}=require('./wallet');
 
 const TASKS = [
   { id: 'clear', name: '完成 1 关主线', icon: 'task_icon_clear', need: 1 },
@@ -22,7 +22,7 @@ function readTasks() {
     clear: raw.clear || 0,
     star: raw.star || 0,
     daily: raw.daily || 0,
-    claimed: !!raw.claimed,
+    claimed: !!raw.claimed || readWallet()?.taskClaim===key,
   };
 }
 
@@ -59,15 +59,13 @@ function allDone() {
 
 function canClaim() {
   const data = readTasks();
-  return allDone() && !data.claimed;
+  return TASKS.every(t=>data[t.id]>=t.need) && !data.claimed;
 }
 
 function claimReward() {
   if (!canClaim()) return { ok: false, coins: 0 };
-  const data = readTasks();
-  data.claimed = true;
-  saveTasks(data);
-  addCoins(REWARD);
+  const wallet=readWallet(),key=todayKey();
+  if(!wallet||wallet.taskClaim===key||!saveReward({wallet},'taskClaim',key,REWARD))return {ok:false,coins:0};
   return { ok: true, coins: REWARD };
 }
 

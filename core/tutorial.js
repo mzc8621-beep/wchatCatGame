@@ -7,11 +7,11 @@ const STEPS = {
     { title: '封住去路', text: '继续堵路，直到猫咪走不到出口', require: 'win' },
   ],
   2: [
-    { title: '两个出口', text: '这一关有两个出口，先看猫咪会走哪边', require: 'place', hint: 'ahead' },
-    { title: '提前预判', text: '堵住它下一步要走的格子', require: 'win' },
+    { title: '两个出口', text: '两个出口都能逃，留意路口', require: 'place', hint: 'ahead' },
+    { title: '提前预判', text: '封住岔路，比追着猫堵更省纸箱', require: 'win' },
   ],
   3: [
-    { title: '两只猫咪', text: '两只猫会分头逃跑，先堵住更靠近出口的那只', require: 'place', hint: 'ahead' },
+    { title: '两只猫咪', text: '先拦离出口更近的猫', require: 'place', hint: 'ahead' },
     { title: '两边都要看', text: '一只被堵住后，再去拦另一只', require: 'win' },
   ],
   4: [

@@ -39,6 +39,7 @@ class HomePage extends BasePage {
     this.noteUntil = 0;
     this.noteText = '我去接水，真的。';
     this.owner=require('../core/owner').profile();
+    this.slots=readDecor().slots;
     this.refreshCheckin();
     this.coins = readCoins();
     const progress = readProgress();
@@ -46,6 +47,7 @@ class HomePage extends BasePage {
     const level = saved && LEVELS.find(item => item.id === saved.levelId && item.id <= progress.unlocked);
     const resume = level && MatchSave.matches(saved, 'campaign', LEVELS.forSave(level, saved)) && (saved.snapshot.turn > 0 || saved.snapshot.undoUsed > 0);
     this.startId = resume ? level.id : currentLevelId(progress);
+    this.resume = !!resume;
     this.savedTurn = resume ? saved.snapshot.turn : 0;
     this.stars = bestStarSum(progress);
     this.homeFrame = { orange: 1, milk: 1, rice: 1 };
@@ -90,7 +92,7 @@ class HomePage extends BasePage {
       this.crowned=require("../core/boss").progress().crowned;
       this.street=require('../core/street').display();
       this.crystals=require('../core/mirror').scores().every(Boolean);
-      this.slots=readDecor().slots;
+
       this.residents=life.residents(index);
       this.visitor=new Visitor(this.room);
       this.roomClock=0;
@@ -145,6 +147,8 @@ class HomePage extends BasePage {
   }
 
   refreshCheckin() {
+    this.dailyInfo=readDaily();
+    this.claimable=canClaim();
     this.checkinInfo = previewToday();
     this.checkinDown = null;
     this.checkinError = '';
@@ -659,7 +663,7 @@ class HomePage extends BasePage {
   drawOffice(ctx) {
     ctx.drawImage(this.images.office, this.scene.x, this.scene.y, HOME_DESIGN.width * this.scene.scale, HOME_DESIGN.height * this.scene.scale);
     const skip = this.furnitureAct && this.furnitureAct.phase !== 'in' ? this.furnitureAct.slot : '';
-    drawFurniture(ctx, this.images, readDecor().slots, this.scene.x, this.scene.y, this.scene.scale, skip);
+    drawFurniture(ctx, this.images, this.slots, this.scene.x, this.scene.y, this.scene.scale, skip);
   }
 
   drawRoom(ctx){
@@ -746,7 +750,7 @@ class HomePage extends BasePage {
     this.drawStart(ctx);
     this.drawLevelsBtn(ctx);
     this.drawModeTickets(ctx);
-    if (canClaim()) {
+    if (this.claimable) {
       const daily = this.nodes.daily;
       if (daily) {
         ctx.save();
@@ -767,25 +771,17 @@ class HomePage extends BasePage {
   }
 
   drawCoins(ctx) {
-    const node = this.nodes.coins;
-    ctx.drawImage(this.images.coins, node.x, node.y, node.w, node.h);
-
-    const box = {
-      x: node.x + node.w * 0.30,
-      y: node.y + node.h * 0.22,
-      w: node.w * 0.40,
-      h: node.h * 0.56,
-    };
+    const {x,w}=this.nodes.coins;
+    const y=this.ownerBtn.y+7;
+    this.drawPanel(ctx,{x,y,w,h:30,radius:15,fill:'#FFF3D5',border:'#AD5825'});
+    this.drawPanel(ctx,{x:x+4,y:y+4,w:22,h:22,radius:11,fill:'#FFC52E',border:'#E58710'});
+    this.drawText(ctx,'★',x+15,y+15,{size:14,bold:true,color:'#93440D'});
     ctx.save();
-    ctx.fillStyle = '#FFF6E8';
-    ctx.beginPath();
-    ctx.roundRect(box.x, box.y, box.w, box.h, box.h / 2);
-    ctx.fill();
-    ctx.fillStyle = '#603D32';
-    ctx.font = `bold ${Math.max(11,Math.floor(node.h * 0.34))}px sans-serif`;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(String(readCoins()), box.x + box.w / 2, box.y + box.h / 2 + 1);
+    ctx.font='bold 15px sans-serif';
+    ctx.fillStyle='#522A16';
+    ctx.textAlign='center';
+    ctx.textBaseline='middle';
+    ctx.fillText(String(this.coins),x+11+w/2,y+16,w-33);
     ctx.restore();
   }
 
@@ -812,8 +808,9 @@ class HomePage extends BasePage {
     fill.addColorStop(1, '#F86214');
     this.drawPanel(ctx, { x, y: y + 5, w, h, radius: h / 2, fill: '#B04112', border: '#883315' });
     this.drawPanel(ctx, { x, y: top, w, h, radius: h / 2, fill, border: '#FFE699' });
-    const label = this.savedTurn ? '继续抓猫' : '开始抓猫';
-    const sub = this.savedTurn ? `第 ${this.startId} 关 · 已走 ${this.savedTurn} 步`
+    const label = this.resume || this.owner.clears ? '继续抓猫' : '开始抓猫';
+    const sub = this.resume ? `第 ${this.startId} 关 · 已走 ${this.savedTurn} 步`
+      : !this.owner.clears && this.startId===1 ? '第 1 关 · 堵住去路，围住猫咪'
       : `${chapterOf(this.startId).name} · 第 ${this.startId} 关`;
     const size = Math.floor(h * 0.39);
     this.drawText(ctx, label, cx, top + h * 0.36 + 2, { size, bold: true, color: '#A03B0F' });
@@ -921,7 +918,7 @@ class HomePage extends BasePage {
   }
 
   bindFurnitureHits() {
-    const slots = readDecor().slots;
+    const slots = this.slots;
     ['bed', 'desk'].forEach((slot) => {
       const style = slots[slot] || 'wood';
       const action = furnitureActionOf(slot, style);
@@ -942,7 +939,7 @@ class HomePage extends BasePage {
   }
 
   furnitureActionRect(action) {
-    const style = (readDecor().slots[action.slot]) || action.style;
+    const style = (this.slots[action.slot]) || action.style;
     const furn = furnitureDrawRect(this.images, action.slot, style, this.scene.x, this.scene.y, this.scene.scale);
     const frame = this.images[`${action.id}_1`];
     if (!furn || !frame) return null;
@@ -1072,7 +1069,7 @@ class HomePage extends BasePage {
   drawFurnitureAction(ctx) {
     const act = this.furnitureAct;
     if (!act || act.phase === 'in') return;
-    const action = furnitureActionOf(act.slot, readDecor().slots[act.slot]);
+    const action = furnitureActionOf(act.slot, this.slots[act.slot]);
     if (!action || action.id !== act.id) {
       this.cancelFurniture();
       return;
@@ -1086,7 +1083,7 @@ class HomePage extends BasePage {
     ctx.drawImage(image, rect.x, rect.y, rect.w, rect.h);
     ctx.restore();
     if (act.slot === 'desk') {
-      const slots = readDecor().slots;
+      const slots = this.slots;
       drawFurnitureSlot(ctx, this.images, 'chair', slots.chair || 'wood', this.scene.x, this.scene.y, this.scene.scale);
       if (this.catFade('orange') > 0) this.drawHomeCat(ctx, 'orange');
     }
@@ -1304,7 +1301,7 @@ class HomePage extends BasePage {
 
   drawModeTickets(ctx) {
     const key = todayKey();
-    const daily = readDaily();
+    const daily = this.dailyInfo;
     const progress = daily.key === key && daily.cleared
       ? '最佳 ' + daily.bestMoves + ' 步'
       : key.slice(4, 6) + '/' + key.slice(6) + ' · ' + shiftFor(key).name;
@@ -1420,7 +1417,7 @@ class HomePage extends BasePage {
   drawDailyCard(ctx) {
     const { w, h } = this.layout;
     const panel = this.overlayPanel(this.images.daily_panel);
-    const daily = readDaily();
+    const daily = this.dailyInfo;
     const key = todayKey();
     ctx.save();
     ctx.fillStyle = 'rgba(96, 61, 50, 0.45)';

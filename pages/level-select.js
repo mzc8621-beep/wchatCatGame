@@ -16,7 +16,6 @@ const {
 const { LEVEL_ASSET_PATHS } = require('../data/level-assets');
 const { EXTRA_ASSET_PATHS, drawTallCover } = require('../data/extra-assets');
 const { chestState, claimChest } = require('../core/chests');
-const { addCoins } = require('../core/wallet');
 const { playSfx } = require('../core/audio');
 
 const PAGE_SIZE = 10;
@@ -43,7 +42,7 @@ class LevelSelectPage extends BasePage {
 
   onLoad() {
     this.progress = readProgress();
-    const focus = this.query.fromBook && LEVELS.find(l => l.id === this.query.focusLevel);
+    const focus = (this.query.fromBook||this.query.fromOwner) && LEVELS.find(l => l.id === this.query.focusLevel);
     const current = focus ? focus.id : this.query.chapter === 3 ? (TRIALS.includes(this.query.trialId) ? this.query.trialId : 71) : currentLevelId(this.progress);
     this.chapter = chapterOf(current).id;
     this.pageCount = Math.max(1, Math.ceil(this.chapterLevels().length / PAGE_SIZE));
@@ -305,6 +304,7 @@ class LevelSelectPage extends BasePage {
   goBack() {
     if (this.busy || !this.alive) return;
     this.busy = true;
+    if(this.query.fromOwner)return this.app.navigateTo('owner',{replace:true});
     if (this.query.fromBook) this.app.navigateTo('book', { replace: true, query: this.query });
     else this.app.navigateTo('home', { replace: true });
   }
@@ -421,7 +421,7 @@ class LevelSelectPage extends BasePage {
     }
     ctx.drawImage(image, node.x, node.y, node.w, node.h);
 
-    if (node.level.revision) {
+    if (node.level.revision==='office1') {
       const x = node.x + node.w * .14, y = node.y + node.h * .14;
       const timed = node.level.limit;
       ctx.fillStyle = timed ? '#A23A59' : node.level.plate ? '#AB4A15' : '#186E85';
@@ -503,10 +503,11 @@ class LevelSelectPage extends BasePage {
     }
     const result = claimChest(this.chapter);
     if (result.ok) {
-      addCoins(result.reward);
       playSfx('chest_open');
       wx.showToast({ title: `获得 ${result.reward} 金币`, icon: 'none' });
       this.app.render();
+    }else if(result.ready&&!result.claimed){
+      wx.showToast({title:'领取未保存，请重试',icon:'none'});
     }
   }
 

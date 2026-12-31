@@ -30,8 +30,9 @@ function normalize(raw) {
   };
 }
 
-function readCheckin() {
+function readCheckin(strict=false) {
   const wallet = readWallet();
+  if(strict&&!wallet)return null;
   return normalize(wallet && wallet.checkin || {});
 }
 

@@ -79,6 +79,7 @@ class DailyPage extends BasePage {
     }
     if (this.claimBtn && x >= this.claimBtn.x && x <= this.claimBtn.x + this.claimBtn.w && y >= this.claimBtn.y && y <= this.claimBtn.y + this.claimBtn.h) {
       const result = claimReward();
+      if(!result.ok&&wx.showToast)wx.showToast({title:'未领取，请重试',icon:'none'});
       playSfx(result.ok ? 'task_reward' : 'click');
       this.app.render();
     }

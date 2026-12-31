@@ -7,7 +7,8 @@ class OwnerPage extends CollectionPage{
   onLoad(){
     this.onResize();
     this.p=owner.profile();
-    this.tab=0;this.part=0;this.notice='';this.ready=true;
+    this.goals=require('../core/goals')(this.p);
+    this.tab=4;this.part=0;this.notice='';this.ready=true;
     this.motion=!require('../core/settings').readSettings().reducedMotion;
     if(this.motion)this.timer=setInterval(()=>{
       if(!this.down&&!this.app.hidden&&this.alive&&this.app.currentPage===this)this.app.render();
@@ -51,12 +52,22 @@ class OwnerPage extends CollectionPage{
       const step=(width+6)/labels.length;
       labels.forEach((label,i)=>btn(key+i,label,left+i*step,top,step-6,44,i===sel,()=>{this.notice='';fn(i);}));
     };
-    row(['履历','衣柜','管理','分工'],y,'tab',this.tab,i=>{
+    row(['履历','衣柜','管理','分工','目标'],y,'tab',this.tab,i=>{
       if(i===3)this.app.navigateTo('team',{replace:true,query:{owner:true}});
       else this.tab=i;
     });
     const top=y+53,end=nav+space-34,body=end-top;
-    if(!this.tab){
+    if(this.tab===4){
+      const bh=body/3;
+      this.goals.forEach(([label,desc,route,focusLevel],i)=>{
+        const a=top+bh*i;
+        box(ctx,left,a,width,bh-5,14,i?cream:'#FFDC92');
+        this.text(ctx,label,left+14,a+bh*.27,small?14:17,ink,'left');
+        this.text(ctx,desc,left+14,a+bh*.65,small?12:14,green,'left');
+        this.text(ctx,'›',left+width-19,a+bh*.43,23,green);
+        this.addTouchable({name:'goal'+i,x:left,y:a,w:width,h:bh-5,onTap:()=>route==='levels'?this.app.navigateTo(route,{replace:true,query:{fromOwner:true,focusLevel}}):this.go(route)});
+      });
+    }else if(!this.tab){
       box(ctx,left,top,width,body,20,cream);
       const rows=[['主线通关 ×12',p.clears],['累计星星 ×8',p.stars],['胜场 ×5',p.wins],['签到 ×15',p.days],['员工 ×30',p.cats],['成就 ×40',p.badges],['开店 ×60',p.stores],['明信片 ×12',p.cards],['接待 ×10',p.visits]];
       rows.forEach(([label,v],i)=>{
@@ -82,7 +93,7 @@ class OwnerPage extends CollectionPage{
         this.addTouchable({name:'role'+i,x:left,y:a,w:width,h:bh-6,onTap:()=>this.choose('role',i)});
       });
     }
-    this.text(ctx,this.notice||['累计 '+p.xp+' 经验 · 每 100 点升一级','点击换装，自动保存','三选一 · 可随时切换'][this.tab],mid,end+19,14,'#FFF3CF');
+    this.text(ctx,this.notice||['累计 '+p.xp+' 经验 · 每 100 点升一级','点击换装，自动保存','三选一 · 可随时切换','','点选目标前往 · 履历可查看经验来源'][this.tab],mid,end+19,14,'#FFF3CF');
   }
 }
 module.exports=OwnerPage;

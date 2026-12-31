@@ -1,4 +1,4 @@
-const Storage = require('./storage');
+const {rewardRecord,saveReward}=require('./wallet');
 const { isCleared, readProgress } = require('./progress');
 
 const { chapters } = require('../data/chapters');
@@ -8,7 +8,7 @@ chapters.forEach(chapter => {
 });
 
 function readChests() {
-  return Storage.get('chests', {}) || {};
+  return rewardRecord('chests',{})?.data||{};
 }
 
 function chapterCleared(chapter, progress = readProgress()) {
@@ -31,11 +31,12 @@ function chestState(chapter, progress = readProgress()) {
 
 function claimChest(chapter) {
   const state = chestState(chapter);
-  if (!state.ready || state.claimed) return { ok: false, reward: 0, ...state };
-  const data = readChests();
-  data[chapter] = true;
-  Storage.set('chests', data);
-  return { ok: true, reward: state.reward, ...chestState(chapter) };
+  if (!state.ready || state.claimed) return { ...state, ok: false, reward: 0 };
+  const record=rewardRecord('chests',{});
+  if(!record||record.data[chapter]||!saveReward(record,'chests',{...record.data,[chapter]:true},state.reward)){
+    return {...state,ok:false,reward:0};
+  }
+  return {...state,ok:true,claimed:true};
 }
 
 module.exports = {

@@ -19,6 +19,22 @@ function readWallet() {
   }
 }
 
+// Coin-bearing records and their payments must become visible in the same write.
+// Read the legacy key until the first successful update, never on a failed wallet read.
+function rewardRecord(key, fallback) {
+  const wallet=readWallet();
+  if(!wallet)return null;
+  try{
+    const data=wallet[key] ?? Storage.read(key,fallback);
+    return {wallet,data};
+  }catch(_){return null;}
+}
+function saveReward(record,key,data,amount=0){
+  if(!record||!Number.isSafeInteger(amount)||amount<0)return false;
+  const coins=record.wallet.coins+amount;
+  return Number.isSafeInteger(coins)&&Storage.set('wallet',{...record.wallet,[key]:data,coins});
+}
+
 function readCoins() {
   const wallet = readWallet();
   return wallet ? wallet.coins : 0;
@@ -62,6 +78,7 @@ function winReward({ stars = 1, firstClear = false, daily = false, dailyFirst = 
 }
 
 module.exports = {
+  rewardRecord, saveReward,
   START_COINS,
   readWallet,
   saveCheckinReward,

@@ -4,7 +4,7 @@ const drawOfficeTile = require('./office-tiles');
 const BasePage = require('./base');
 const LEVELS = require('../data/levels');
 const { recordWin, recordDaily, unlockCats, readProgress, isCleared, readDaily, bestMovesOf, starCount } = require('../core/progress');
-const { addCoins, winReward } = require('../core/wallet');
+const { winReward } = require('../core/wallet');
 const { evaluateResult, BADGE_COINS } = require('../core/achievements');
 const { peekBonuses, consumeBonus } = require('../core/checkin');
 const { todayKey } = require('../data/daily');
@@ -124,6 +124,7 @@ class GamePage extends BasePage {
     }
     this.engine = new GameEngine(this.level);
     this.personal = this.mode === 'campaign';
+    this.hintStock=this.personal?readInventory().hint:0;
     this.extras = { fish: 0, coffee: 0, steel: 0, checkinFish: 0, checkinCoffee: 0, mercy: false };
     this.levelQuota = {
       fish: this.engine.fishCount,
@@ -199,7 +200,7 @@ class GamePage extends BasePage {
     if (this.level.medalMoves && this.personal && !canResume) {
       this.notice = `金章目标：${this.level.medalMoves} 步内三星通关`;
     }
-    if (this.level.revision) this.notice = this.level.plate ? '箱压开关落闸，闸口有猫时不可压'
+    if (this.level.revision==='office1') this.notice = this.level.plate ? '箱压开关落闸，闸口有猫时不可压'
       : this.level.glass.length ? '蓝色禁格能走猫，不能放东西' : '每次放箱或用道具都算一步';
     if (this.run) {
       this.freeHint = 0;
@@ -291,14 +292,14 @@ class GamePage extends BasePage {
       return;
     }
     if (!this.engine || this.resultSent || this.engine.status !== 'playing') {
-      if (this.engine && this.engine.status !== 'playing') MatchSave.clear(this.mode);
+      if (this.persisted && this.engine && this.engine.status !== 'playing') MatchSave.clear(this.mode);
       return;
     }
     if (!this.engine.undoUsed && (this.engine.turn || 0) <= 0 && !(this.engine.playerBlocks && this.engine.playerBlocks.size)) {
       return;
     }
     this.commitPersonalCosts();
-    MatchSave.write({
+    const saved=MatchSave.write({
       id: MatchSave.matchId(this.mode, this.level, this.level.dailyKey || this.query.seed),
       mode: this.mode,
       levelId: this.level.id,
@@ -317,6 +318,7 @@ class GamePage extends BasePage {
       } : null,
       snapshot: this.engine.exportState(),
     });
+    if(!saved)this.notice='进度未保存，请检查存储空间';
   }
 
   commitPersonalCosts() {
@@ -339,8 +341,8 @@ class GamePage extends BasePage {
     if (kind !== 'steel') {
       const checkinKey = `${kind}Checkin`;
       if ((this.pool[checkinKey] || 0) > 0) {
+        if(consumeBonus(kind,1)!==1)return null;
         this.pool[checkinKey] -= 1;
-        consumeBonus(kind, 1);
         return 'checkin';
       }
     }
@@ -349,18 +351,19 @@ class GamePage extends BasePage {
       this.pool[bagKey] -= 1;
       return 'bag';
     }
-    return '';
+    return null;
   }
 
   refundSpend(source, kind) {
-    if (!source || !kind) return;
-    if (source === 'bag') addItem(kind, 1);
+    if (!source) return true;
+    if (source === 'bag') return !!addItem(kind, 1);
     if (source === 'checkin') {
       const checkin = require('../core/checkin');
-      const data = checkin.readCheckin();
+      const data = checkin.readCheckin(true);
+      if(!data)return false;
       if (kind === 'fish') data.bonusFish = (data.bonusFish || 0) + 1;
       if (kind === 'coffee') data.bonusCoffee = (data.bonusCoffee || 0) + 1;
-      checkin.saveCheckin(data);
+      return !!checkin.saveCheckin(data);
     }
   }
 
@@ -867,14 +870,30 @@ class GamePage extends BasePage {
     }
     const beforeBlocks = new Set(this.engine.playerBlocks);
     const poolBefore = this.pool ? { ...this.pool } : null;
+    // Validate paid moves before debiting, so failed writes cannot advance the real engine.
+    const kind=this.selectedTool;
+    const paid=this.personal&&['fish','coffee','steel'].includes(kind)&&this.pool[kind+'Level']<=0;
+    let source='';
+    if(paid){
+      const probe=new GameEngine(this.level,{simulate:true});
+      probe.importState(this.engine.exportState());
+      const valid=this.applyTool(probe,row,col);
+      if(!valid.ok){this.notice=valid.reason;this.app.render();return;}
+      source=this.spendExtra(kind);
+      if(!source){this.notice='道具未扣除，请检查库存或存储空间';this.app.render();return;}
+    }
     const result = this.applyTool(this.engine, row, col);
+    if(!result.ok&&source){
+      if(!this.refundSpend(source,kind))result.reason='道具退回失败，请检查存储空间';
+      this.pool=poolBefore;
+    }
     this.notice = result.ok ? (result.bonus || '') : result.reason;
     if (result.ok) {
       this.lastSpend = '';
       this.poolBeforeUndo = null;
       if (this.selectedTool === 'fish' || this.selectedTool === 'coffee' || this.selectedTool === 'steel') {
         this.poolBeforeUndo = poolBefore;
-        this.lastSpend = this.spendExtra(this.selectedTool);
+        this.lastSpend = source || this.spendExtra(this.selectedTool);
         this.lastSpendKind = this.selectedTool;
       }
       playSfx(this.selectedTool === 'fish' ? 'fish' : (this.selectedTool === 'coffee' ? 'coffee' : 'place'));
@@ -907,8 +926,10 @@ class GamePage extends BasePage {
       this.persisted = !!Endless.commit(this.run,this.engine,this.playMs);
       return;
     }
-    this.persisted = true;
-    MatchSave.clear(this.mode);
+    if(this.mode==='trial'||this.mode==='challenge'){
+      this.persisted=true;
+      MatchSave.clear(this.mode);
+    }
     if (this.mode === 'trial') {
       this.lastReward = { coins: 0, achievements: [] };
       return;
@@ -919,39 +940,46 @@ class GamePage extends BasePage {
       return;
     }
     const before=require('../core/owner').profile();
-    this.engine.personality.save();
-    const escaped = this.engine.cats.filter((cat) => cat.escaped).length;
-    let coins = 0;
-    let stars = 0;
-    if (this.engine.status === 'won') {
-      stars = calcStars(this.engine, this.level);
-      const types = this.engine.cats.map(cat => cat.type);
-      unlockCats(types);
-      if (this.mode !== 'daily' || this.level.dailyKey === todayKey()) {
-        this.friendReward = require('../core/cafe').matchBond(types, this.mode, undefined, before.role===1);
+    const escaped = this.engine.cats.filter(cat=>cat.escaped).length;
+    let coins=0;
+    const stars=this.currentStars();
+    const daily=this.mode==='daily'&&this.level.dailyKey===todayKey();
+    const campaign=this.mode==='campaign'&&this.level.id;
+    if(this.engine.status==='won'){
+      if(daily){
+        const saved=recordDaily(this.level.dailyKey,this.engine.turn,stars,this.playMs,first=>{
+          coins=winReward({stars,daily:true,dailyFirst:first});
+          return coins;
+        });
+        if(!saved)return;
+      }else if(campaign){
+        const saved=recordWin(campaign,stars,this.engine.turn,(prev,next)=>{
+          const firstClear=!isCleared(prev,campaign),prevStars=starCount(prev,campaign);
+          this.newMedal=!!next.medals[campaign]&&!prev.medals[campaign];
+          coins=winReward({stars,firstClear,prevStars});
+          if(before.role===0&&firstClear)coins+=5;
+          if(before.role===2&&stars===3&&prevStars<3&&!this.engine.itemsUsed)coins+=15;
+          if(this.newMedal)coins+=20;
+          return coins;
+        });
+        if(!saved)return;
       }
-      if (this.mode === 'daily' && this.level.dailyKey === todayKey()) {
-        const prev = readDaily();
-        const dailyFirst = !(prev.key === todayKey() && prev.cleared);
-        recordDaily(this.level.dailyKey, this.engine.turn, stars, this.playMs);
+    }
+    // Only apply one-off side effects once the score and payout have committed.
+    this.persisted=true;
+    MatchSave.clear(this.mode);
+    this.engine.personality.save();
+    if(this.engine.status==='won'){
+      const types=this.engine.cats.map(cat=>cat.type);
+      unlockCats(types);
+      if(daily||campaign)this.friendReward=require('../core/cafe').matchBond(types,this.mode,undefined,before.role===1);
+      if(daily){
         require('../core/tasks').noteDailyWin();
         require('../core/weekly').note(this.engine,stars);
-        coins = winReward({ stars, daily: true, dailyFirst });
-      } else if (this.mode === 'campaign' && this.level.id) {
-        const progress = readProgress();
-        const firstClear = !isCleared(progress, this.level.id);
-        const prevStars = starCount(progress, this.level.id);
-        const hadMedal = !!progress.medals[this.level.id];
-        const updated = recordWin(this.level.id, stars, this.engine.turn);
-        this.streetNote = require("../core/street").win(stars);
-        this.newMedal = !!updated.medals[this.level.id] && !hadMedal;
+      }else if(campaign){
+        this.streetNote=require('../core/street').win(stars);
         require('../core/tasks').noteCampaignWin(stars);
-        coins = winReward({ stars, firstClear, prevStars });
-        if(before.role===0&&firstClear)coins+=5;
-        if(before.role===2&&stars===3&&prevStars<3&&!this.engine.itemsUsed)coins+=15;
-        if (this.newMedal) coins += 20;
       }
-      if (coins) addCoins(coins);
     }
     const judged = evaluateResult({
       status: this.engine.status,
@@ -975,16 +1003,18 @@ class GamePage extends BasePage {
 
   gotoResult() {
     if (!this.alive || this.resultSent) return;
-    if (this.run) {
+    if (this.run || !this.persisted) {
       this.persistResult();
       if (!this.persisted) {
         this.resultDue = Date.now() + 1500;
         this.notice = '保存失败，正在重试';
         return;
       }
-      this.resultSent = true;
-      this.app.navigateTo('endless', { replace:true });
-      return;
+      if(this.run){
+        this.resultSent=true;
+        this.app.navigateTo('endless',{replace:true});
+        return;
+      }
     }
     this.resultSent = true;
     const escaped = this.engine.cats.filter((cat) => cat.escaped).length;
@@ -1040,9 +1070,13 @@ class GamePage extends BasePage {
       this.app.render();
       return;
     }
+    if(this.poolBeforeUndo&&!this.refundSpend(this.lastSpend,this.lastSpendKind)){
+      this.notice='道具未退回，撤回已取消，请重试';
+      this.app.render();
+      return;
+    }
     this.engine.undo();
     if (this.poolBeforeUndo) {
-      this.refundSpend(this.lastSpend, this.lastSpendKind);
       this.pool = { ...this.poolBeforeUndo };
       this.poolBeforeUndo = null;
       this.lastSpend = '';
@@ -1734,7 +1768,7 @@ class GamePage extends BasePage {
       return { count: this.engine.undoLeft(), disabled: !enabled, selected: false, name: '撤回' };
     }
     if (id === 'hint') {
-      const left = this.personal ? readInventory().hint : (this.freeHint || 0);
+      const left = this.personal ? this.hintStock : (this.freeHint || 0);
       return { count: left, disabled: left <= 0 || this.animating, selected: false, name: '提示' };
     }
     if (id === 'box') {
@@ -1973,10 +2007,12 @@ class GamePage extends BasePage {
     }
     if (this.personal) {
       if (!consumeItem('hint', 1)) {
-        this.notice = '提示用完了，去仓库补充';
+        this.hintStock=readInventory().hint;
+        this.notice = this.hintStock?'保存失败，请重试':'提示用完了，去仓库补充';
         this.app.render();
         return;
       }
+      this.hintStock=readInventory().hint;
     } else if ((this.freeHint || 0) <= 0) {
       this.notice = '本局提示已经用过了';
       this.app.render();

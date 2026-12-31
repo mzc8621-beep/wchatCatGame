@@ -29,11 +29,12 @@ function snapshotOk(snapshot) {
 function migrateLegacy() {
   const legacy = Storage.get(LEGACY_KEY, null);
   if (!legacy) return;
-  Storage.remove(LEGACY_KEY);
   const mode = modeOfId(legacy.id);
-  if (mode && snapshotOk(legacy.snapshot) && !Storage.get(slotKey(mode), null)) {
-    Storage.set(slotKey(mode), legacy);
-  }
+  if (!mode || !snapshotOk(legacy.snapshot)) return;
+  try {
+    if (!Storage.read(slotKey(mode)) && !Storage.set(slotKey(mode),legacy)) return;
+    Storage.remove(LEGACY_KEY);
+  } catch (_) { /* Retry later without discarding the legacy run. */ }
 }
 
 function read(mode) {
@@ -43,8 +44,7 @@ function read(mode) {
 
 function write(payload) {
   const mode = modeOfId(payload && payload.id) || (payload && payload.mode) || 'campaign';
-  Storage.set(slotKey(mode), payload);
-  return payload;
+  return Storage.set(slotKey(mode), payload) ? payload : null;
 }
 
 function clear(mode) {

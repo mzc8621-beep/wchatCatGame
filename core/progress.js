@@ -1,6 +1,7 @@
 const Storage = require('./storage');
 const LEVELS = require('../data/levels');
 
+const {rewardRecord,saveReward}=require('./wallet');
 const MAX_STARS = 3;
 
 function defaultProgress() {
@@ -14,14 +15,14 @@ function defaultProgress() {
   };
 }
 
-function readProgress() {
-  const raw = Storage.get('progress', defaultProgress()) || defaultProgress();
+function readProgress(record=rewardRecord('progress',defaultProgress())) {
+  const raw = record?.data || defaultProgress();
   const progress = {
     unlocked: raw.unlocked || 1,
-    medals: raw.medals || {},
-    stars: raw.stars || {},
-    cleared: raw.cleared || {},
-    bestMoves: raw.bestMoves || {},
+    medals: {...raw.medals},
+    stars: {...raw.stars},
+    cleared: {...raw.cleared},
+    bestMoves: {...raw.bestMoves},
     lastLevel: raw.lastLevel || 1,
   };
 
@@ -38,7 +39,7 @@ function readProgress() {
 }
 
 function saveProgress(progress) {
-  Storage.set('progress', progress);
+  return saveReward(rewardRecord('progress',{}),'progress',progress);
 }
 
 function isCleared(progress, levelId) {
@@ -88,14 +89,18 @@ function currentLevelId(progress) {
 }
 
 function markSelected(levelId) {
-  const progress = readProgress();
-  progress.lastLevel = levelId;
-  saveProgress(progress);
+  const record=rewardRecord('progress',{});
+  const progress=readProgress(record);
+  progress.lastLevel=levelId;
+  saveReward(record,'progress',progress);
   return progress;
 }
 
-function recordWin(levelId, stars = 1, moves = 0) {
-  const progress = readProgress();
+function recordWin(levelId, stars = 1, moves = 0, reward=()=>0) {
+  const record=rewardRecord('progress',{});
+  if(!record)return null;
+  const progress = readProgress(record);
+  const previous=readProgress(record);
   progress.cleared[levelId] = true;
   progress.stars[levelId] = Math.max(starCount(progress, levelId), Math.max(0, stars));
   const used = Math.max(0, parseInt(moves, 10) || 0);
@@ -109,18 +114,19 @@ function recordWin(levelId, stars = 1, moves = 0) {
   }
   progress.unlocked = Math.max(progress.unlocked || 1, Math.min(LEVELS.length, levelId + 1));
   progress.lastLevel = levelId;
-  saveProgress(progress);
-  return progress;
+  return saveReward(record,'progress',progress,reward(previous,progress))?progress:null;
 }
 
 function readDaily() {
-  return Storage.get('daily', { key: '', bestMoves: 0, stars: 0, cleared: false, bestMs: 0 }) || {
+  return rewardRecord('daily',null)?.data || {
     key: '', bestMoves: 0, stars: 0, cleared: false, bestMs: 0,
   };
 }
 
-function recordDaily(key, moves, stars = 1, elapsedMs = 0) {
-  const prev = readDaily();
+function recordDaily(key, moves, stars = 1, elapsedMs = 0,reward=()=>0) {
+  const record=rewardRecord('daily',{});
+  if(!record)return null;
+  const prev=record.data;
   const sameDay = prev.key === key && prev.cleared;
   const used = Math.max(0, parseInt(moves, 10) || 0);
   const spent = Math.max(0, parseInt(elapsedMs, 10) || 0);
@@ -141,8 +147,7 @@ function recordDaily(key, moves, stars = 1, elapsedMs = 0) {
     bestMoves,
     bestMs,
   };
-  Storage.set('daily', next);
-  return next;
+  return saveReward(record,'daily',next,reward(!sameDay))?next:null;
 }
 
 function readCodex() {
