@@ -173,6 +173,12 @@ class HomePage extends BasePage {
       if(!this.reducedMotion&&!this.pressed&&!this.checkinOpen&&!this.settingsOpen&&!this.dailyOpen){
         this.roomClock+=dt;
         this.visitor.tick(dt);
+        const news=require('../core/crew').meeting(this.pinned,this.residents,0,this.visitor);
+        if(news){
+          this.noteText=news;
+          this.noteUntil=clock+2800;
+          this.companyLevel=company.growth().level;
+        }
       }
     }else this.updateTheater(clock);
     this.updateBelly(clock);

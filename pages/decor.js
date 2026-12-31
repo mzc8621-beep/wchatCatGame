@@ -65,6 +65,12 @@ class DecorPage extends BasePage {
         if(!this.alive||this.press||this.app.hidden||this.app.currentPage!==this)return;
         this.clock+=delta;
         this.visitor.tick(delta);
+        const news=require('../core/crew').meeting(this.index,this.residents,this.catIndex,this.visitor);
+        if(news){
+          this.stats=company.growth();
+          this.crewNews=news;
+          this.newsUntil=this.clock+2800;
+        }
         this.app.render();
       },85);
       this.app.render();
@@ -327,7 +333,7 @@ class DecorPage extends BasePage {
         const [x,y]=points[slot];
         const size=Math.min(w*.2,slot==='floor'?46:72);
         const hit={slot,name:slot,x:Math.max(0,Math.min(w-size,x-size/2)),
-          y:Math.max(line+(x>=w-95?96:46)-size/2,Math.min(themeY-48-size/2,y-size/2)),w:size,h:size,onTap:()=>{
+          y:Math.max(line+(x>=w-178?96:46)-size/2,Math.min(themeY-48-size/2,y-size/2)),w:size,h:size,onTap:()=>{
             if(!slot.startsWith('toy'))return this.select(slot);
             this.openToys();
             this.setToy(toys.find(t=>t.id===this.room[company.kindKey(slot)]));
@@ -364,6 +370,9 @@ class DecorPage extends BasePage {
       if(!this.undo.length&&w>=310)pill('street','猫街共建',left+152,line,Math.min(100,w-246),()=>{
         this.app.navigateTo('street',{replace:true,query:{room:this.index}});
       },true);
+      pill('crew','搭班',w-178,line+47,74,()=>{
+        this.app.navigateTo('crew',{replace:true,query:{room:this.index,play:this.playMode,guest:this.guest?.id}});
+      },true);
       pill('photo','取景',left,line+47,64,()=>{
         this.photo=true;
         if(wx.showToast)wx.showToast({title:'横滑换角度，轻点退出',icon:'none',duration:1400});
@@ -383,6 +392,7 @@ class DecorPage extends BasePage {
       });
       if(this.undo.length)pill('undo','撤销',w-145,line,61,()=>this.change(this.undo[this.undo.length-1],true));
     }
+    const news=this.clock<this.newsUntil&&!preview&&!this.drag?this.crewNews:'';
     if(this.playMode){
       const gap=7,bw=(width-gap*2)/3,bh=bar-themeY-9;
       box(ctx,left,themeY-39,width-79,32,16,'rgba(63,35,37,.8)');
@@ -392,13 +402,14 @@ class DecorPage extends BasePage {
         if(this.residents.length===1){this.notice='在主线认识更多猫咪吧';return;}
         const next=(this.catIndex+1)%this.residents.length;
         const key=this.residents[next];
-        if(!Storage.set('companion'+this.index,key)){this.notice='保存失败，请重试';return;}
+        if(!require('../core/crew').assign(this.index,0,key,true)){this.notice='保存失败，请重试';return;}
         this.catIndex=next;
+        this.visitor.cancelVisit();
         this.notice='已换猫 · 亲密度 '+life.bond(key);
         this.waveUntil=0;
         require('../core/audio').playCatSfx(key);
       });
-      text(this.notice||(this.room.toy?'拖动摆放 · 点玩具呼唤猫咪':'限时抓猫最佳 '+this.high+' 只'),mid-39,themeY-23,12,'#fff6e4');
+      text(news||this.notice||(this.room.toy?'拖动摆放 · 点玩具呼唤猫咪':'限时抓猫最佳 '+this.high+' 只'),mid-39,themeY-23,12,'#fff6e4');
       toys.forEach((toy,i)=>{
         const x=left+i*(bw+gap),active=this.room.play===toy.id,locked=this.high<toy.score;
         box(ctx,x,themeY+4,bw,bh,15,active?'#a34b12':'#694731');
@@ -414,7 +425,7 @@ class DecorPage extends BasePage {
       return;
     }
     const movable=!!company.sizes[this.slot];
-    const hint=this.notice||(preview?'预览 · '+preview.name+(this.slot?' · 单买'+NAMES[this.slot]:' · 整套'):
+    const hint=news||this.notice||(preview?'预览 · '+preview.name+(this.slot?' · 单买'+NAMES[this.slot]:' · 整套'):
       this.slot?NAMES[this.slot]+(movable?' · 拖动摆放，点下方换款':' · 点下方换款'):
       this.guest?this.guest.name+'喜欢'+STYLES[this.guest.style]+NAMES[this.guest.slot]:'拖家具布置 · 滑空处转视角');
     const group=THEMES.slice(this.themePage*3,this.themePage*3+3);

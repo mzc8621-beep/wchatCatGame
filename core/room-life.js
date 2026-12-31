@@ -1,18 +1,11 @@
 const Storage = require('./storage');
-const {readCodex} = require('./progress');
 const {MATCH_MOTION_PATHS} = require('../data/cat-assets');
 const {ensurePacks} = require('./packs');
 const {loadImages} = require('./assets');
 const {PEOPLE} = require('../data/cafe');
 
-const sprites = {orange:'orange', black:'flash', milk:'milk', snow:'rice', tiger:'tiger'};
-
-function residents(room) {
-  const codex=readCodex();
-  const list=Object.keys(sprites).filter(id=>id==='orange'||codex[id]).map(id=>sprites[id]);
-  const i=list.indexOf(Storage.get('companion'+room));
-  return i>0?list.slice(i).concat(list.slice(0,i)):list;
-}
+const crew=require('./crew');
+const residents=crew.roster;
 
 async function loadResidents(list) {
   const files={heart:MATCH_MOTION_PATHS.fx_heart};
@@ -20,11 +13,23 @@ async function loadResidents(list) {
     if(list.includes(key.split('_')[0]) && /_(walk_|breath_|sleepy$|wave$|look$|jump$|near$|skill_)/.test(key)) files[key]=path;
   }
   await ensurePacks(['anim','cats']);
-  return loadImages(files);
+  const base=await loadImages(files);
+  const guests=list.filter(k=>crew.keys.indexOf(k)>=5);
+  if(guests.length){
+    const paths=require('../data/kit-assets').KIT_ASSET_PATHS;
+    try{
+      await ensurePacks(['kit']);
+      await Promise.all(guests.map(async k=>{
+        const img=crew.person(k).image;
+        try{base[k]=await require('./assets').loadImage(paths[img]);}catch(_){}
+      }));
+    }catch(_){}
+  }
+  return base;
 }
 
 function bond(key){
-  const id=Object.keys(sprites).find(k=>sprites[k]===key);
+  const id=crew.person(key)?.id;
   return require('./cafe').readCafe().bonds[id]||0;
 }
 
@@ -42,13 +47,17 @@ function populate(cam, images, list, index, cat, clock, reaction, points=0) {
     cam.target=reaction;
   }
   cam.sprite=images[key(0)+'_'+(reaction==='cat'?greeting:pose+'_'+frame)];
+  if(!cam.sprite&&images[key(0)]){
+    cam.sprite=images[key(0)];
+    cam.bob=walking?Math.abs(Math.sin(clock/91))*.10:reaction==='cat' ? .09 : .015*Math.sin(clock/390);
+  }
   if(cat.playTime!=null){
     const action=cat.jumping?'jump':cat.kind==='crate'?'look':'wave';
     cam.sprite=images[key(0)+'_'+action]||cam.sprite;
   }
   if(cam.sprite)cam.cat=cat;
-  if(list.length>1)cam.napper=images[key(1)+(reaction==='napper'?'_'+greeting:'_sleepy')];
-  if(list.length>2)cam.helper=images[key(2)+(reaction==='helper'?'_'+greeting:'_look')];
+  if(list.length>1)cam.napper=images[key(1)+(reaction==='napper'?'_'+greeting:'_sleepy')]||images[key(1)];
+  if(list.length>2)cam.helper=images[key(2)+(reaction==='helper'?'_'+greeting:'_look')]||images[key(2)];
   if(clock>0&&cat.socialTime&&!reaction){
     const target=cat.meeting.target;
     const partner=target==='helper'?2:1;
@@ -56,7 +65,7 @@ function populate(cam, images, list, index, cat, clock, reaction, points=0) {
     const t=cat.socialTime/2550;
     cam.sprite=images[key(0)+(t<.48?'_wave':'_look')]||cam.sprite;
     cam[target]=images[key(partner)+(t<.48?'_look':'_wave')]||cam[target];
-    cam.exchange={target,t,image:images.heart};
+    cam.exchange={target,t,image:images.heart,job:crew.pair(key(0),key(partner))?.job};
   }
 }
 
@@ -76,12 +85,12 @@ function darkRoom(slots,room){
 }
 
 function greet(key){
-  const id=Object.keys(sprites).find(k=>sprites[k]===key);
+  const id=crew.person(key)?.id;
   const reward=require('./cafe').visit(id);
   const name=PEOPLE.find(p=>p.id===id).name;
-  require('./audio').playCatSfx(key);
+  require('./audio').playCatSfx(crew.person(key).voice);
   if(reward&&reward.points)return reward.cards?'收到来信！金币 +15':name+' 亲密度 +1';
-  return name+' · '+({orange:'再睡五分钟嘛',flash:'来追我呀！',milk:'键盘归我啦',rice:'这里好暖和',tiger:'今天不加班'})[key];
+  return name+' · '+(({orange:'再睡五分钟嘛',flash:'来追我呀！',milk:'键盘归我啦',rice:'这里好暖和',tiger:'今天不加班'})[key]||crew.person(key).answers[0]+'！');
 }
 
 function pinned(count){

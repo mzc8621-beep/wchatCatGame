@@ -15,9 +15,10 @@ function growth(){
   const clears=clearedCount(readProgress()),cards=collectionSize(readCafe());
   const sets=decor.owned.length-1;
   const pieces=sets*5+decor.pieces.length;
-  const xp=require("./street").state().built.filter(Boolean).length*5+clears*3+cards*2+pieces*2+sets*5;
+  const pairs=Object.keys(require('./crew').history()).length;
+  const xp=pairs+require("./street").state().built.filter(Boolean).length*5+clears*3+cards*2+pieces*2+sets*5;
   const level=Math.min(30,1+Math.floor(xp/10));
-  return {level,xp,clears,cards,pieces,sets,count:levels.filter(n=>n<=level).length};
+  return {level,xp,pairs,clears,cards,pieces,sets,count:levels.filter(n=>n<=level).length};
 }
 function valid(layout){
   if(!layout||typeof layout!=='object')return false;

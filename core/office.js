@@ -526,7 +526,7 @@ function drawOffice(ctx, frame, slots, angle, layout, guests) {
       if(!playing)oval(cat.x,cat.z,.11,.87,.53,shadow);
       else if(!cat.jumping)oval(cat.x,cat.z,cat.lift+.02,.78,.45,shadow);
       ctx.save();
-      ctx.translate(x,playing?y+size*.12:y);
+      ctx.translate(x,playing?y+size*.12:y-size*(cam.bob||0));
       if(cat.left)ctx.scale(-1,1);
       ctx.drawImage(cam.sprite,-size/2,-size,size,size);
       ctx.restore();
@@ -556,13 +556,15 @@ function drawOffice(ctx, frame, slots, angle, layout, guests) {
     }
   }
   if(cam&&cam.exchange&&points.cat){
-    const {target,t,image}=cam.exchange;
+    const {target,t,image,job}=cam.exchange;
     if(image&&points[target]){
       const [a,b]=points.cat,[x,y]=points[target];
       const f=1-Math.abs(2*t-1);
       const d=scale*.81*Math.min(1,t*9,(1-t)*9);
       const lift=scale*(1.03+1.05*4*f*(1-f));
-      ctx.drawImage(image,a+(x-a)*f-d/2,b+(y-b)*f-lift-d/2,d,d);
+      const px=a+(x-a)*f,py=b+(y-b)*f-lift;
+      if(job&&t<.5)require('./crew-art')(ctx,job,px,py,d*1.4,t);
+      else ctx.drawImage(image,px-d/2,py-d/2,d,d);
     }
   }
   if(cam&&cam.heart&&points[cam.target]){

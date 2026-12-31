@@ -2,10 +2,16 @@ const {SLOTS,STYLES}=require('./decor');
 const {valid,toySlots,kindKey}=require('./company');
 const {toys}=require('./playground');
 const cats=['orange','flash','milk','rice','tiger'];
+const roster=require('./crew').keys;
 const furniture=['desk','chair','bed'];
 
 // R1 is a read-only view. Do not include account identifiers, wallet or save data.
 function pack({room,slots,residents,crowned}){
+  const team=residents.slice(0,3);
+  if(team.some(k=>!cats.includes(k))){
+    const layout=pack({room,slots,residents:['orange'],crowned});
+    return 'R3'+layout.slice(1)+'.'+team.map(k=>roster.indexOf(k).toString(16)).join('');
+  }
   const positions=furniture.map(k=>room[k].join('')).join('');
   const styles=SLOTS.map(s=>STYLES.indexOf(slots[s])).join('');
   const toy=room.toy?(toys.findIndex(t=>t.id===room.play)+1)+room.toy.slice(0,2).join(''):'000';
@@ -16,6 +22,14 @@ function pack({room,slots,residents,crowned}){
   return 'R2'+base.slice(2)+'-'+Number(!!room.autoLight)+extra;
 }
 function parse(code){
+  if(typeof code==='string'&&code.startsWith('R3')){
+    const m=/^R3([12][0-9-]{20,31})[.]([0-9a-e]{1,3})$/.exec(code);
+    if(!m)return null;
+    const scene=parse('R'+m[1]);
+    if(!scene||scene.residents.join()!=='orange')return null;
+    scene.residents=m[2].split('').map(s=>roster[parseInt(s,16)]);
+    return new Set(scene.residents).size===scene.residents.length?scene:null;
+  }
   if(typeof code==='string'&&code.startsWith('R2')){
     const m=/^R2([0-9]{20,22})-([01])((?:[1-3][0-9]{2}){0,2})$/.exec(code);
     if(!m)return null;

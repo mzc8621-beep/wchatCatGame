@@ -32,6 +32,7 @@ const routes = {
   escape:require('../pages/escape'),
   weekly:require('../pages/weekly'),
   headquarters:require('../pages/headquarters'),
+  crew:require('../pages/crew'),
   wishes:require('../pages/wishes'),
   team:require('../pages/team'),
   owner:require('../pages/owner'),
