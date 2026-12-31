@@ -209,10 +209,11 @@ class BookPage extends Album {
     const buttons = [];
     if (!guest) {
       const done = [0, 1].filter(i => this.photos[person.id + '/' + i]).length;
-      if (unlocked) buttons.push(['partners','搭档回忆']);
+      if (unlocked) buttons.push(['partners','搭档']);
       buttons.push(['story', unlocked ? '故事 ' + done + '/2' : '去故事关解锁 ›']);
     }
-    if (unlocked) buttons.push(['cafe', '去茶水间 ›']);
+    if (unlocked && !guest) buttons.push(['wishes','心愿']);
+    if (unlocked) buttons.push(['cafe', guest?'去茶水间 ›':'茶水间']);
     else if (firstLevel[person.id]) buttons.unshift(['levels', '主线选关 ›']);
     const bw = (width - 10 * (buttons.length - 1)) / buttons.length;
     const y = nav + space - 46;
@@ -220,7 +221,7 @@ class BookPage extends Album {
       const x = left + i * (bw + 10), primary = i === buttons.length - 1;
       box(ctx, x, y + 3, bw, 43, 19, primary ? '#AA5619' : '#0E5342');
       box(ctx, x, y, bw, 43, 19, primary ? gradient(ctx, y, 43, '#FFE18C', '#FFB54D') : '#D4FAE6');
-      this.text(ctx, label, x + bw / 2, y + 21, small ? 14 : 16, primary ? '#65320B' : '#134F45');
+      this.text(ctx, label, x + bw / 2, y + 21, buttons.length===4 && width<340 ? 13 : small ? 14 : 16, primary ? '#65320B' : '#134F45');
       this.addTouchable({ name: route, x, y, w: bw, h: 46, onTap: () => route === 'partners' ? partners.open(this) : this.visit(route) });
     });
   }

@@ -35,6 +35,13 @@ module.exports=function drawOwner(c,p,x,y,h,pose='idle',time=0){
       line([[d*23,110],[d*35,117],[d*ax,ay]],jacket,16);
       ball(d*ax,ay,9,10,'#FFE3BF','#E78B67');
     }
+    if(p.pin){
+      const metal=['','#FFAF78','#D6ECFF','#FFDB54'][p.pin];
+      line([[10,118],[10,134],[16,130],[22,134],[22,118]],'#9D3641');
+      ball(16,118,10,10,'#FFFBE6',metal);
+      oval(16,120,4.6,3.5,ink);
+      for(const dx of [-4,0,4])oval(16+dx,114+Math.abs(dx)*.35,1.6,2,ink);
+    }
     if(prop===1){oval(-44,131,9,9,'#FFF2C7');line([[-37,128],[-37,141]],'#FAFFEF',19);oval(-37,127,10,4,'#865039');}
     if(prop===2){line([[-49,119],[-24,125],[-28,150],[-53,144]],gold);line([[-43,126],[-32,129]],'white',3);}
     if(prop===3){line([[-46,134],[-56,125],[-56,143]],gold);oval(-36,134,13,7,gold);oval(-29,133,2,2,ink);}

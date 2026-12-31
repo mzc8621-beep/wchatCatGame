@@ -108,7 +108,7 @@ class ResultPage extends BasePage {
     const inset = left + 16;
     const inner = width - 32;
     const half = (inner - 10) / 2;
-    this.streetBtn=this.query.streetNote?{x:inset,y:base+146*k,w:inner,h:32*k}:null;
+    this.streetBtn=(this.query.streetNote||this.query.wishNote)?{x:inset,y:base+146*k,w:inner,h:32*k}:null;
     this.actionBtn = { x: inset, y: base + 221 * k, w: inner, h: 52 * k };
     if (this.review) {
       this.reviewBtn = { ...this.actionBtn, w: half };
@@ -204,7 +204,7 @@ class ResultPage extends BasePage {
     const pressed = this.pressed;
     this.onTouchCancel();
     if (!this.inRect(x, y, pressed)) return;
-    if (this.inRect(x,y,this.streetBtn)) return this.app.navigateTo('street',{replace:true});
+    if (this.inRect(x,y,this.streetBtn)) return this.app.navigateTo(this.query.streetNote?'street':'wishes',{replace:true});
     if (this.inRect(x, y, this.reviewBtn)) return this.testPlacement();
     if (this.inRect(x, y, this.actionBtn)) {
       playSfx('click');
@@ -502,9 +502,9 @@ class ResultPage extends BasePage {
     if(this.streetBtn){
       const b=this.streetBtn;
       panel(b.x,b.y,b.w,b.h,14,'#CBF1E4');
-      text(this.query.streetNote+'  ›',mid,base+162*k,15,'#14584B',b.w-12);
+      text((this.query.streetNote||this.query.wishNote)+'  ›',mid,base+162*k,15,'#14584B',b.w-12);
     }else text(first, mid, base + (won ? 164 : 155) * k, 15, accent);
-    text(second, mid, base + 191 * k, 13, '#625E80');
+    text(this.query.streetNote&&this.query.wishNote?this.query.wishNote:second, mid, base + 191 * k, 13, '#625E80');
     const button = (b, label, primary) => {
       const down = b === this.pressed;
       panel(b.x, b.y + 3, b.w, b.h - 3, 22, primary ? '#D96C25' : '#CDC7ED');

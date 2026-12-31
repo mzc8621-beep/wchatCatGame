@@ -19,6 +19,7 @@ function readProgress(record=rewardRecord('progress',defaultProgress())) {
   const raw = record?.data || defaultProgress();
   const progress = {
     unlocked: raw.unlocked || 1,
+    ...(raw.wishes ? {wishes:raw.wishes} : {}),
     medals: {...raw.medals},
     stars: {...raw.stars},
     cleared: {...raw.cleared},

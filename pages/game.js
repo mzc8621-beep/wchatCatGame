@@ -954,6 +954,7 @@ class GamePage extends BasePage {
         if(!saved)return;
       }else if(campaign){
         const saved=recordWin(campaign,stars,this.engine.turn,(prev,next)=>{
+          this.wishNote=require('../core/wishes').advance(next,campaign,stars,this.engine.itemsUsed);
           const firstClear=!isCleared(prev,campaign),prevStars=starCount(prev,campaign);
           this.newMedal=!!next.medals[campaign]&&!prev.medals[campaign];
           coins=winReward({stars,firstClear,prevStars});
@@ -1026,6 +1027,7 @@ class GamePage extends BasePage {
         status: this.engine.status,
         moves: this.engine.turn,
         stars: this.currentStars(),
+        wishNote:this.wishNote,
         streetNote:this.streetNote,
         ownerNote:this.ownerNote,
         shortfall: Math.max(0, (this.level.star3 != null ? this.level.star3 : defaultStarCuts(this.level).star3)

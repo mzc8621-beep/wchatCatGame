@@ -304,6 +304,7 @@ class LevelSelectPage extends BasePage {
   goBack() {
     if (this.busy || !this.alive) return;
     this.busy = true;
+    if(this.query.fromWish)return this.app.navigateTo('wishes',{replace:true,query:this.query.fromWish});
     if(this.query.fromOwner)return this.app.navigateTo('owner',{replace:true});
     if (this.query.fromBook) this.app.navigateTo('book', { replace: true, query: this.query });
     else this.app.navigateTo('home', { replace: true });

@@ -75,6 +75,7 @@ class CafePage extends BasePage {
 
   back() {
     if (this.stage === 'lobby') {
+      if (this.query.fromWish) return this.app.navigateTo('wishes',{replace:true,query:this.query.fromWish});
       if (this.query.fromBook) this.app.navigateTo('book', { replace: true, query: this.query });
       else this.app.navigateTo('home', { replace: true });
     } else this.lobby();

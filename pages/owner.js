@@ -52,8 +52,9 @@ class OwnerPage extends CollectionPage{
       const step=(width+6)/labels.length;
       labels.forEach((label,i)=>btn(key+i,label,left+i*step,top,step-6,44,i===sel,()=>{this.notice='';fn(i);}));
     };
-    row(['履历','衣柜','管理','分工','目标'],y,'tab',this.tab,i=>{
+    row(['履历','衣柜','管理','分工','目标','心愿'],y,'tab',this.tab,i=>{
       if(i===3)this.app.navigateTo('team',{replace:true,query:{owner:true}});
+      else if(i===5)this.go('wishes');
       else this.tab=i;
     });
     const top=y+53,end=nav+space-34,body=end-top;
@@ -93,7 +94,7 @@ class OwnerPage extends CollectionPage{
         this.addTouchable({name:'role'+i,x:left,y:a,w:width,h:bh-6,onTap:()=>this.choose('role',i)});
       });
     }
-    this.text(ctx,this.notice||['累计 '+p.xp+' 经验 · 每 100 点升一级','点击换装，自动保存','三选一 · 可随时切换','','点选目标前往 · 履历可查看经验来源'][this.tab],mid,end+19,14,'#FFF3CF');
+    this.text(ctx,this.notice||['心愿回信 ×20 共 '+p.letters+' 封 · 累计 '+p.xp+' 经验','点击换装，自动保存','三选一 · 可随时切换','','点选目标前往 · 履历可查看经验来源'][this.tab],mid,end+19,14,'#FFF3CF');
   }
 }
 module.exports=OwnerPage;

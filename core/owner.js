@@ -23,7 +23,9 @@ function profile(){
   const stores=street.built.filter(Boolean).length;
   const visits=(street.sales||[]).reduce((sum,n)=>sum+n,0);
   const cards=require('./cafe').collectionSize(require('./cafe').readCafe());
-  const xp=clears*12+stars*8+wins*5+cats*30+badges*40+days*15+stores*60+cards*12+visits*10;
+  const wishes=require("./wishes");
+  const letters=wishes.count(p.wishes);
+  const xp=letters*wishes.XP+clears*12+stars*8+wins*5+cats*30+badges*40+days*15+stores*60+cards*12+visits*10;
   const level=Math.min(60,1+Math.floor(xp/100));
   const title=ranks.filter(r=>r[0]<=level).pop()[1];
   const next=ranks.find(r=>r[0]>level);
@@ -32,7 +34,7 @@ function profile(){
     const n=raw[key];
     look[key]=Number.isInteger(n)&&needs[key][n]<=level?n:0;
   }
-  return {headquarters:street.style||0,gifts:(street.points||[]).map(n=>n>=6),xp,level,title,next,look,role:level>=15?look.role:-1,clears,stars,cats,wins,days,badges,stores,cards,visits};
+  return {letters,pin:wishes.pin(letters),headquarters:street.style||0,gifts:(street.points||[]).map(n=>n>=6),xp,level,title,next,look,role:level>=15?look.role:-1,clears,stars,cats,wins,days,badges,stores,cards,visits};
 }
 function equip(key,n){
   if(!Object.prototype.hasOwnProperty.call(needs,key)||!Number.isInteger(n))return false;
